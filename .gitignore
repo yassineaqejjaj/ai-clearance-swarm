@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+.env
+.env*.local
+.managed.json
+*.tsbuildinfo
+next-env.d.ts
+outputs/
+.vercel
+test-results/
