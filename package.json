@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "setup:managed": "node --experimental-strip-types scripts/setup-managed.ts",
-    "test:e2e": "node scripts/e2e.mjs"
+    "test:e2e": "node scripts/e2e.mjs",
+    "local": "node scripts/local.mjs",
+    "local:public": "node scripts/local.mjs --public"
   },
   "engines": {
     "node": ">=20.11"
