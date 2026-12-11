@@ -6,6 +6,7 @@ import type { DeepDiveEntry, RunState } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AgentDot, SectionLabel, SeverityChip } from "./ui";
 import { frTypo } from "@/lib/typo";
+import { Markdown, stripMarkdown } from "@/lib/markdown";
 import type { ReactNode } from "react";
 
 export const SECTION_TITLE: Record<AgentId, string> = {
@@ -225,7 +226,11 @@ export function DeepDivesList({
               {frTypo(d.question)}
             </p>
             {finding ? (
-              <p className={`mt-1 leading-snug text-ink ${compact ? "line-clamp-4 text-[12px]" : "text-[13.5px]"}`}>→ {finding}</p>
+              compact ? (
+                <p className="mt-1 line-clamp-4 text-[12px] leading-snug text-ink">→ {frTypo(stripMarkdown(finding))}</p>
+              ) : (
+                <Markdown source={finding} compact className="mt-1 text-[13.5px] leading-snug text-ink" />
+              )
             ) : (
               <p className="mt-1 animate-shimmer text-[12px] font-light text-ink">Investigation en cours…</p>
             )}

@@ -24,7 +24,7 @@ cloud, contrôle interne. Résultat : le comité devient le goulot d'étrangleme
 projets attendent des mois une réponse qui tient en quelques pages.
 
 **La solution.** AI Clearance confie le premier jet à une équipe d'agents Claude spécialisés, chacun guidé
-par un playbook métier (une *skill*). En **4 minutes**, le comité reçoit un dossier de décision structuré :
+par un playbook métier (une *skill*). En **moins de 10 minutes** (6 à 10 min en live), le comité reçoit un dossier de décision structuré :
 classe de risque, rôle AI Act, constats sourcés article par article, écarts bloquants, conditions de mise en
 production, feuille de route chiffrée, contestations résolues et liste des signataires.
 

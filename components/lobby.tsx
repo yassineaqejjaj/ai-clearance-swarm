@@ -99,7 +99,7 @@ export function Lobby({
             className="mt-4 text-[clamp(2.5rem,3.9vw,4.25rem)] leading-[1.04] font-light tracking-[-0.02em] text-ink 2xl:text-[88px]"
           >
             De 3 semaines
-            <br />à <span className="font-semibold text-poppy">4 minutes.</span>
+            <br />à <span className="font-semibold text-poppy">10 minutes.</span>
           </h1>
           <p className="mt-3 max-w-[640px] text-[17px] leading-relaxed font-light text-ink">
             Un essaim d&apos;agents Claude — juriste AI Act, expert·e RGPD, cyber, architecte cloud et un auditeur

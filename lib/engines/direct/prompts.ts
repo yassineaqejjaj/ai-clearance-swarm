@@ -178,6 +178,17 @@ export function headlineOf(text: string): string {
   return truncate(line.replace(/\*\*/g, "").trim(), 220);
 }
 
+/** Like truncate, but keeps line breaks (markdown bullets, paragraphs) for long-form findings. */
+export function truncateBlock(text: string, max: number): string {
+  const t = text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
 export function truncate(text: string, max: number): string {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;

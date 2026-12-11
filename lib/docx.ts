@@ -383,6 +383,41 @@ function para(value: string, style: RunStyle = {}, opts: { after?: number; befor
   });
 }
 
+/** Inline **bold** to Montserrat SemiBold runs; everything else Light. */
+function mdRuns(line: string, style: RunStyle = {}): TextRun[] {
+  const out: TextRun[] = [];
+  const parts = line.split(/(\*\*[^*]+?\*\*)/g).filter(Boolean);
+  for (const part of parts) {
+    const bold = part.startsWith("**") && part.endsWith("**") && part.length > 4;
+    const raw = bold ? part.slice(2, -2) : part.replace(/\*\*/g, "");
+    out.push(new TextRun({ ...LIGHT, ...style, ...(bold ? SEMI : {}), text: frTypo(raw) }));
+  }
+  return out;
+}
+
+/**
+ * Model-written long-form text (deep-dive findings): paragraphs, "- " bullets and **bold** labels.
+ * Also re-opens text whose line breaks were collapsed upstream ("… **Label :** - item - item").
+ */
+function mdParagraphs(value: string, style: RunStyle = {}): Paragraph[] {
+  const source = value
+    .replace(/\s+(\*\*[^*\n]{2,60}?:\*\*)/g, "\n$1")
+    .replace(/(:\*\*|:)\s+-\s+/g, "$1\n- ")
+    .replace(/([.;!?…])\s+-\s+(?=\S)/g, "$1\n- ");
+  const out: Paragraph[] = [];
+  for (const rawLine of source.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = /^[-*•]\s+(.*)$/.exec(line);
+    if (m) {
+      out.push(new Paragraph({ children: mdRuns(m[1], style), numbering: { reference: NUM_BULLETS, level: 0 }, spacing: { after: 40 } }));
+    } else {
+      out.push(new Paragraph({ children: mdRuns(line, style), spacing: { after: 80 } }));
+    }
+  }
+  return out.length ? out : [para("Aucun constat.", style, { after: 0 })];
+}
+
 function placeholder(message: string): Paragraph {
   return para(message, { italics: true, color: C.muted }, { after: 160 });
 }
@@ -948,7 +983,7 @@ function deepDivesBlock(deepDives: DeepDive[]): Block[] {
     out.push(
       bandCard(`Approfondissement ${dd.iteration || i + 1} · ${agentName(dd.investigator)}`, [
         para(dd.question || "Question non renseignée.", MEDIUM, { after: 80 }),
-        para(dd.finding || "Aucun constat.", { size: SIZE.table }, { after: 0 }),
+        ...mdParagraphs(dd.finding || "Aucun constat.", { size: SIZE.table }),
       ]),
       spacer(160),
     );

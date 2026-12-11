@@ -9,3 +9,4 @@ next-env.d.ts
 outputs/
 .vercel
 test-results/
+scripts/demo-video/video/

@@ -50,6 +50,7 @@ import {
   stripVerdictLine,
   systemFor,
   truncate,
+  truncateBlock,
   verdictFromRisk,
   type ResolvedCase,
 } from "./direct/prompts.ts";
@@ -1051,7 +1052,7 @@ async function runDeepDives(c: DeepDiveContext): Promise<DeepDive[]> {
       emit({ type: "deepdive.question", iteration, question, investigator: decision.investigator });
       emit({ type: "handoff", from: "coordinator", to: decision.investigator, kind: "brief", label: truncate(question, 110) });
       const answer = await investigate(iteration, { ...decision, question });
-      deepDives.push({ iteration, question, finding: truncate(answer, 1200), investigator: decision.investigator });
+      deepDives.push({ iteration, question, finding: truncateBlock(answer, 1800), investigator: decision.investigator });
       const last = iteration >= c.max || c.overBudget();
       let next: DeepDiveDecision | null = null;
       if (!last) {
@@ -1063,7 +1064,7 @@ async function runDeepDives(c: DeepDiveContext): Promise<DeepDive[]> {
         }
       }
       const stop = last || !next || next.stop;
-      emit({ type: "deepdive.answer", iteration, answer: truncate(answer, 600), stop });
+      emit({ type: "deepdive.answer", iteration, answer: truncateBlock(answer, 900), stop });
       decision = stop ? null : next;
     }
   } catch (error) {
