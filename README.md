@@ -278,7 +278,42 @@ traduite dans [`docs/BRAND.md`](./docs/BRAND.md) :
   (`AGENTS[id].icon`), famille « statut » pour les verdicts ; PNG 256 px dans `public/brand/icons/png/` pour le Word
   et le deck.
 
-## Démarrage rapide
+## Données de la démo
+
+Toutes les entrées (fiches projet, registre MCP, fiches à coller en direct) sont dans [`demo-data/`](demo-data/README.md).
+
+## Lancer en local, tout branché (recommandé)
+
+```bash
+npm install
+echo "ANTHROPIC_API_KEY=sk-ant-..." > .env.local   # la seule ligne à écrire soi-même
+npm run local                                     # http://localhost:3000
+```
+
+`npm run local` fait tout le câblage, puis lance l'app en production sur `127.0.0.1` :
+
+- génère un **code d'accès** pour les moteurs live et un **jeton** pour le registre MCP (dans `.env.local`, jamais affichés pour le jeton) ;
+- provisionne **Claude Managed Agents** au premier lancement (environnement, 7 skills, mémoire du cabinet, 7 agents) et écrit les `MANAGED_*` dans `.env.local` ;
+- sert le registre MCP **`registre-ia`** sur `/api/mcp` (protégé par le jeton) ; le moteur **direct** l'interroge directement.
+
+Le code d'accès s'affiche au démarrage : saisissez-le dans les réglages ⚙ de l'app pour les moteurs direct et managed.
+
+### Brancher le MCP sur Managed Agents : `npm run local:public`
+
+Les agents Managed tournent dans le cloud d'Anthropic : ils ne voient pas `localhost`. Avec
+[`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) installé
+(`brew install cloudflared`), `npm run local:public` :
+
+1. ouvre un tunnel Cloudflare gratuit (`https://<aléatoire>.trycloudflare.com`, sans compte) ;
+2. relance `setup:managed` avec cette URL : le registre est attaché au coordinateur, au Juriste, à l'expert·e Cyber et à l'architecte Cloud, et le jeton est rangé dans un coffre (vault) Anthropic ;
+3. lance l'app : les Managed Agents interrogent alors le registre en direct (événements `mcp.call` dans la War Room).
+
+L'URL du tunnel change à chaque lancement : le script reprovisionne à chaque fois. Un `npm run local` sans
+`--public` détache ensuite le registre des agents. Pendant que le tunnel est ouvert, l'app est publique : les moteurs live restent protégés par le code d'accès.
+
+Options : `--port 4000`, `--dev` (rechargement à chaud), `--rebuild`.
+
+## Démarrage rapide (manuel)
 
 Prérequis : Node.js ≥ 20.11.
 
@@ -372,10 +407,9 @@ node scripts/mcp-selftest.mjs http://localhost:3000/api/mcp     # serveur MCP (s
 2. Variables d'environnement : `ANTHROPIC_API_KEY`, `CLEARANCE_ENGINE`, éventuellement `CLEARANCE_MODEL_*`,
    `MANAGED_*`, `CLEARANCE_PUBLIC_URL` (l'URL Vercel, pour le MCP en managed), `SLACK_WEBHOOK_URL`, et
    **`CLEARANCE_ACCESS_CODE`** pour toute URL publique (sans lui, les moteurs live restent fermés en production).
-3. **Durée d'exécution** : un run live dure 3 à 8 minutes avec escalade, vote et approfondissements. `/api/run` déclare `maxDuration = 800` (secondes) :
-   il faut le plan **Pro avec Fluid compute** (activé par défaut sur les nouveaux projets). Sur un plan dont la
-   limite est plus basse, Vercel coupe la fonction et la War Room reçoit un flux interrompu : utilisez le replay ou
-   des modèles plus rapides.
+3. **Durée d'exécution** : un run live dure 6 à 10 minutes avec escalade, vote et approfondissements. `/api/run` déclare `maxDuration = 300` (secondes),
+   la limite du plan **Hobby** : un run live plus long y est coupé (le replay n'est pas concerné). Sur le plan **Pro**, passez à `800`.
+   Pour une démo live complète, préférez `npm run local:public`.
 4. Le flux SSE envoie un *heartbeat* toutes les 15 s pour que les proxys ne ferment pas la connexion.
 5. Le replay ne consomme rien et reste accessible sans code : c'est la vitrine publique.
 

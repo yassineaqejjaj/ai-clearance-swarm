@@ -7,8 +7,9 @@ import { readLimited } from "@/lib/server/read-limited";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A full live run takes 2-5 minutes. Vercel Fluid compute allows up to 800 s on Pro.
-export const maxDuration = 800;
+// A full live run takes 6-10 minutes. Vercel caps a function at 300 s on Hobby and 800 s on Pro:
+// on a Hobby project, live runs longer than 300 s are cut (the replay is unaffected). Raise to 800 on Pro.
+export const maxDuration = 300;
 
 /** The sheet is capped at 12k characters; 64 KB leaves room for memory and UTF-8 accents. */
 const MAX_BODY_BYTES = 64 * 1024;

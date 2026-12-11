@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+.managed.json
+outputs
+workshop
+scripts/demo-video/video
