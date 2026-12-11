@@ -288,7 +288,8 @@ Vérifier, dans cet ordre :
 7. **Calendrier** : la réserve Digital Omnibus figure-t-elle (« à vérifier selon le texte en vigueur ») ?
 8. Un `A_QUALIFIER` doit être tranché si la fiche le permet ; sinon lister **les faits manquants** qui
    feraient basculer la qualification.
-Restitution : première ligne `**Avis de l'associé·e senior :** CONFIRMÉE` ou `CORRIGÉE`, puis 3 à 6
+Restitution : première ligne `**Conclusion :** Qualification confirmée` ou `corrigée` — suivie de la
+classe et du rôle retenus (même format que tes rapports, la scène l'affiche en titre), puis 3 à 6
 puces (ce qui est confirmé, ce qui est corrigé et pourquoi, avec l'article), puis la ligne
 `VERDICT_PROVISOIRE: <RISK>|<ROLE>` finale (format ci-dessous), sauf si le moteur impose un autre format.
 

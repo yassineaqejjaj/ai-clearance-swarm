@@ -70,7 +70,7 @@ managed : lignes `CHALLENGE|…` / `VERDICT : …` traduites par `ManagedRunMapp
 
 **Sur scène.** C'est le **flip** : la Juriste conclut « risque limité » (dérogation art. 6(3)), l'Auditeur·rice
 rappelle que la dérogation ne s'applique jamais en cas de profilage (art. 6(3), dernier alinéa), la jauge bascule
-sur **HAUT RISQUE** (Annexe III, point 5 b). Sur le Copilote, l'Auditeur·rice valide avec une remarque mineure.
+sur **HAUT RISQUE** (Annexe III, point 5(b)). Sur le Copilote, l'Auditeur·rice valide avec une remarque mineure.
 
 **Interrupteur.** Aucun, volontairement : un dossier sans contre-expertise n'est pas présentable à un comité.
 
@@ -80,7 +80,7 @@ sur **HAUT RISQUE** (Annexe III, point 5 b). Sur le Copilote, l'Auditeur·rice v
 
 **Ce que nous avons construit.** Deux portées (`MemoryItem.scope`) :
 - **organisation** — faits sur *ce client*, réutilisés sur son projet suivant (fournisseur LLM identifié au
-  registre DORA RI-0042, modèle d'AIPD établi avec le DPO, procédure de validation des modèles…) ;
+  registre DORA RI-0042, AIPD de CreditSense engagée avec le DPO, procédure de validation des modèles…) ;
 - **cabinet** — leçons *transverses* réutilisées pour **tous** les clients, rédigées sans aucun nom ni détail
   client (ex. « Quand les conseillers suivent un score à plus de 90 %, instruire l'art. 22 RGPD dès la première
   passe — raisonnement SCHUFA par analogie »).

@@ -37,7 +37,7 @@ export function validateRegistryInput(
   const value: Record<string, string> = {};
   const record = input as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (!(key in def.input_schema.properties)) return { ok: false, error: `Paramètre inattendu : ${key.slice(0, 40)}.` };
+    if (!Object.hasOwn(def.input_schema.properties, key)) return { ok: false, error: `Paramètre inattendu : ${key.slice(0, 40)}.` };
   }
   for (const [key, prop] of Object.entries(def.input_schema.properties)) {
     const raw = record[key];

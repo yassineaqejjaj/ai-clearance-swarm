@@ -65,7 +65,16 @@ function webhookUrl(): string | null {
   if (!raw) return null;
   try {
     const url = new URL(raw);
-    return url.protocol === "https:" ? url.toString() : null;
+    // Slack incoming webhooks only: anything else would turn milestones into an outbound request
+    // to an arbitrary host (SSRF).
+    const slack =
+      url.protocol === "https:" &&
+      url.hostname === "hooks.slack.com" &&
+      url.port === "" &&
+      !url.username &&
+      !url.password &&
+      url.pathname.startsWith("/services/");
+    return slack ? url.toString() : null;
   } catch {
     return null;
   }
@@ -93,6 +102,11 @@ export function withMessenger(ctx: EngineContext): EngineContext {
   const wrapped: EngineContext = { ...ctx, emit: (event) => onEvent(state, event) };
   states.set(wrapped, state);
   return wrapped;
+}
+
+/** USD spent so far by the Messager on this (wrapped) context; 0 when the context is not wrapped. */
+export function messengerCostUsd(ctx: EngineContext): number {
+  return states.get(ctx)?.meter.cost ?? 0;
 }
 
 /**
@@ -301,12 +315,18 @@ async function writeLine(state: MessengerState, milestone: Milestone, template: 
   }
 }
 
+/** Escapes the three characters Slack interprets in message text. */
+export function slackEscape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 async function postToSlack(url: string, text: string): Promise<boolean> {
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      // Slack control sequences (<!channel>, <url|label>) are neutralised: the text is model output.
+      body: JSON.stringify({ text: slackEscape(text) }),
       signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
       redirect: "error",
     });

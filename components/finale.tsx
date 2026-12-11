@@ -8,6 +8,7 @@ import type { StageCase } from "./clearance-app";
 import { DownloadButton } from "./docx-button";
 import type { Toast } from "./toasts";
 import { AI_LABEL, Glyph, Pill, StatTile, VERDICT_COLOR, tint } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 const VERDICT_ICON: Record<Verdict, BrandIconName> = {
   GO: "statusOnTrack",
@@ -63,7 +64,7 @@ export function Finale({
   const blockingGaps = dossier.gaps.filter((g) => g.severity === "bloquant").length;
   const voice = dossier.voice === "devoteam" || run.skillsApplied.some((s) => s.skill === "devoteam-voice");
 
-  const onDone = (name: string) => notify({ tone: "success", title: "Fichier téléchargé", body: name });
+  const onDone = (name: string) => notify({ tone: "success", title: "Fichier téléchargé", body: name, durationMs: 3000 });
   const onError = (message: string) => notify({ tone: "alert", title: "Téléchargement impossible", body: message });
 
   return (
@@ -128,7 +129,7 @@ export function Finale({
               {run.escalations.length ? <li>Escalade : qualification confirmée par l&apos;associé·e juridique senior.</li> : null}
               {run.vote?.result ? (
                 <li>
-                  Vote à trois voix : <span className="font-medium">{run.vote.result.decision}</span>.
+                  Vote à trois voix : <span className="font-medium">{frTypo(run.vote.result.decision)}</span>.
                 </li>
               ) : null}
               {dossier.deepDives?.length ? (

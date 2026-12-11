@@ -192,18 +192,21 @@ function tile(slide: Slide, x: number, y: number, w: number, h: number, fill: st
 function statTile(slide: Slide, x: number, y: number, w: number, h: number, value: string, label: string): void {
   tile(slide, x, y, w, h);
   const inner = w - 0.5;
+  // Same anchors in every tile: value box from the top padding, label right below it.
+  const valueH = Math.min(0.62, h * 0.5);
   slide.addText(value, {
     x: x + 0.25,
-    y: y + 0.18,
+    y: y + 0.2,
     w: inner,
-    h: h * 0.55,
+    h: valueH,
     fontFace: F.semi,
     fontSize: fitSize(value, inner, 28),
     color: C.poppy,
     margin: 0,
-    valign: "bottom",
+    valign: "middle",
+    fit: "shrink",
   });
-  slide.addText(label, { x: x + 0.25, y: y + 0.2 + h * 0.55, w: inner, h: h * 0.45 - 0.3, fontFace: F.light, fontSize: 10, color: C.text, margin: 0, valign: "top" });
+  slide.addText(label, { x: x + 0.25, y: y + 0.26 + valueH, w: inner, h: Math.max(0.3, h - valueH - 0.4), fontFace: F.light, fontSize: 10, color: C.text, margin: 0, valign: "top" });
 }
 
 /** Pill: Poppy Lighter (or semantic tint) rounded shape, Dark Grey Medium text. */
@@ -300,14 +303,24 @@ function verdictSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number,
   const leftW = 7.55;
   addLabel(s, images, "Synthèse", MX, TOP, leftW, "ai");
   const bullets = (d.executiveSummary.length ? d.executiveSummary : ["Aucune synthèse n'a été produite."]).slice(0, 3);
-  const budget = bullets.length === 3 ? 300 : 420;
-  s.addText(
-    bullets.map((b, i) => ({
-      text: clip(b, budget),
-      options: { bullet: { indent: 18 }, breakLine: i < bullets.length - 1, paraSpaceAfter: 10 },
-    })),
-    { x: MX, y: TOP + 0.5, w: leftW, h: 4.75, fontFace: F.light, fontSize: 14, color: C.text, valign: "top", margin: 0, lineSpacingMultiple: 1.1, fit: "shrink" },
-  );
+  // One text box per bullet, height proportional to its length, with a Red Poppy square marker
+  // (pptxgenjs cannot colour a bullet glyph). Long bullets shrink instead of being cut.
+  const texts = bullets.map((b) => clip(b, 520));
+  const textW = leftW - 0.35;
+  const perLine = (size: number) => Math.max(8, Math.floor((textW * 72) / (size * 0.55)));
+  const avail = 4.75;
+  const spacing = 0.18;
+  const lineH = (size: number) => (size * 1.25) / 72;
+  const linesAt = (size: number) => texts.map((t) => Math.max(1, Math.ceil(t.length / perLine(size))));
+  let size = 14;
+  while (size > 10 && linesAt(size).reduce((a, n) => a + n * lineH(size), 0) + spacing * (texts.length - 1) > avail) size -= 1;
+  let by = TOP + 0.5;
+  texts.forEach((t, i) => {
+    const h = Math.max(lineH(size), linesAt(size)[i] * lineH(size)) + 0.08;
+    s.addShape("rect", { x: MX, y: by + lineH(size) / 2 - 0.045, w: 0.09, h: 0.09, fill: { color: C.poppy }, line: { type: "none" } });
+    s.addText(t, { x: MX + 0.35, y: by, w: textW, h, fontFace: F.light, fontSize: size, color: C.text, valign: "top", margin: 0, fit: "shrink" });
+    by += h + spacing;
+  });
 
   const x = MX + leftW + 0.45;
   const w = W - MX - x;
@@ -341,19 +354,20 @@ function gapsSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number, to
 
   addLabel(s, images, "Écarts prioritaires", MX, TOP + 0.62, CW, "riskManagement");
   const rows = sortedGaps(d.gaps).slice(0, 6);
-  const colW = [0.7, 6.15, 1.35, 1.9, 2.033];
+  const colW = [0.6, 5.35, 1.2, 1.55, CW - 0.6 - 5.35 - 1.2 - 1.55];
   if (rows.length) {
     const table: PptxGenJS.TableRow[] = [
       ["ID", "Écart", "Sévérité", "Responsable", "Référence"].map(headerCell),
       ...rows.map((g, i): PptxGenJS.TableRow => {
         const sev = SEVERITY[g.severity];
-        const label = g.detail ? `${clip(g.title, 70)} — ${clip(g.detail, 90)}` : clip(g.title, 120);
+        // The title alone (text before « — »): the detail lives in the Word dossier.
+        const label = clip(g.title.split(/\s+[—–]\s+/)[0] || g.title, 120);
         return [
           bodyCell(g.id || `E${i + 1}`, { fontFace: F.semi }),
           bodyCell(label),
           bodyCell(sev.label, { fill: { color: sev.fill }, color: sev.color, fontFace: F.medium, align: "center" }),
-          bodyCell(clip(AGENTS[g.owner]?.name ?? g.owner, 28)),
-          bodyCell(clip(g.reference, 40), { color: C.muted }),
+          bodyCell(clip(AGENTS[g.owner]?.name ?? g.owner, 40), { fontSize: 9.5 }),
+          bodyCell(clip(g.reference, 110), { color: C.muted, fontSize: 9 }),
         ];
       }),
     ];
@@ -393,7 +407,7 @@ function roadmapSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number,
   const phases = d.roadmap.slice(0, 4);
   const gap = 0.2;
   const y = TOP + 0.5;
-  const h = 2.85;
+  const h = 3.25;
   if (phases.length) {
     const w = (CW - gap * (phases.length - 1)) / phases.length;
     phases.forEach((p, i) => {
@@ -401,22 +415,26 @@ function roadmapSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number,
       tile(s, x, y, w, h);
       s.addText(String(i + 1).padStart(2, "0"), { x: x + 0.25, y: y + 0.2, w: 1, h: 0.45, fontFace: F.semi, fontSize: 22, color: C.poppy, margin: 0 });
       const iw = w - 0.5;
-      s.addText(clipLines(p.phase || `Phase ${i + 1}`, iw, 13, 2), { x: x + 0.25, y: y + 0.7, w: iw, h: 0.5, fontFace: F.medium, fontSize: 13, color: C.text, margin: 0, valign: "top" });
-      s.addText(clipLines(frTypo(`${p.horizon || "Horizon à préciser"} · ${frNumber(p.effortDays, 1)}${NBSP}j-h`), iw, 10, 1), {
+      // The tile number already numbers the phase: strip a leading « 1. » from its title.
+      const title = (p.phase || "").replace(/^\s*\d+\s*[.)]\s*/, "") || `Phase ${i + 1}`;
+      s.addText(clipLines(title, iw, 13, 2), { x: x + 0.25, y: y + 0.7, w: iw, h: 0.5, fontFace: F.medium, fontSize: 13, color: C.text, margin: 0, valign: "top", fit: "shrink" });
+      s.addText(frTypo(`${p.horizon || "Horizon à préciser"} · ${frNumber(p.effortDays, 1)}${NBSP}j-h`), {
         x: x + 0.25,
-        y: y + 1.25,
+        y: y + 1.22,
         w: iw,
-        h: 0.3,
+        h: 0.42,
         fontFace: F.light,
         fontSize: 10,
         color: C.muted,
         margin: 0,
+        valign: "top",
+        fit: "shrink",
       });
-      const actions = p.actions.slice(0, 3);
+      const actions = p.actions.slice(0, 2);
       if (actions.length) {
         s.addText(
-          actions.map((a, j) => ({ text: clipLines(a, w - 0.75, 11, 2), options: { bullet: { indent: 12 }, breakLine: j < actions.length - 1, paraSpaceAfter: 4 } })),
-          { x: x + 0.25, y: y + 1.62, w: w - 0.5, h: h - 1.8, fontFace: F.light, fontSize: 11, color: C.text, valign: "top", margin: 0, fit: "shrink" },
+          actions.map((a, j) => ({ text: clipLines(a, w - 0.75, 10.5, 5), options: { bullet: { indent: 12 }, breakLine: j < actions.length - 1, paraSpaceAfter: 4 } })),
+          { x: x + 0.25, y: y + 1.68, w: w - 0.5, h: h - 1.8, fontFace: F.light, fontSize: 10.5, color: C.text, valign: "top", margin: 0, fit: "shrink" },
         );
       }
     });
@@ -473,14 +491,15 @@ function decisionSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number
       : `Approuver le ${VERDICT_LABEL[d.verdict]} de ${d.projectName}${d.conditions.length ? ", sous réserve des conditions suivantes :" : "."}`;
   s.addText(clip(ask, 160), { x: MX + 0.25, y: cardY + 0.6, w: lw - 0.5, h: 0.65, fontFace: F.medium, fontSize: 14, color: C.text, margin: 0, valign: "top", fit: "shrink" });
 
-  const conds = d.conditions.slice(0, 5);
+  // Four conditions, each up to its first « ; » (the full wording is in the Word dossier).
+  const conds = d.conditions.slice(0, 4).map((c) => c.split(/\s*;\s*/)[0] || c);
   const voteLine = Boolean(d.vote?.decision);
   const condH = cardH - 1.45 - (voteLine ? 1.0 : 0);
   if (conds.length) {
     s.addText(
       [
         ...conds.map((c, i) => ({
-          text: clip(c, conds.length > 4 ? 120 : 150),
+          text: clip(c, 190),
           options: { bullet: { type: "number" as const, indent: 18 }, breakLine: i < conds.length - 1 || d.conditions.length > conds.length, paraSpaceAfter: 6 },
         })),
         ...(d.conditions.length > conds.length
@@ -512,13 +531,30 @@ function decisionSlide(pptx: PptxGenJS, d: Dossier, images: Images, page: number
   const w = W - MX - x;
   addLabel(s, images, "Validation humaine", x, TOP, w, "keyStakeholder");
   const people = (d.humanSignOff.length ? d.humanSignOff : ["Signataire 1", "Signataire 2", "Signataire 3"]).slice(0, 6);
+  // Names are never cut: a wide signatory column (two lines at 9.5 pt), a narrow date column.
+  const dateW = 0.6;
+  const decisionW = 1.35;
+  const nameW = w - dateW - decisionW;
+  const rowH = 0.5;
+  const tableY = TOP + 0.5;
   s.addTable(
     [
       ["Signataire", "Décision", "Date"].map(headerCell),
-      ...people.map((p): PptxGenJS.TableRow => [bodyCell(clip(p, 40), { fontFace: F.medium }), bodyCell("☐ GO  ☐ NO-GO", { fontSize: 9 }), bodyCell("")]),
+      ...people.map((p): PptxGenJS.TableRow => [bodyCell(frTypo(text(p, 90)), { fontFace: F.medium, fontSize: 9.5 }), bodyCell(" "), bodyCell(" ")]),
     ],
-    { x, y: TOP + 0.5, w, colW: [w * 0.46, w * 0.34, w * 0.2], rowH: 0.48, margin: [0.04, 0.1, 0.04, 0.1], autoPage: false },
+    { x, y: tableY, w, colW: [nameW, decisionW, dateW], rowH, margin: [0.04, 0.1, 0.04, 0.1], autoPage: false },
   );
+  // Check boxes drawn as shapes (no ☐ glyph: it falls back to a non-brand font) next to Montserrat labels.
+  people.forEach((_, i) => {
+    const cy = tableY + rowH * (i + 1) + rowH / 2;
+    let cx = x + nameW + 0.1;
+    for (const label of ["GO", "NO-GO"]) {
+      s.addShape("rect", { x: cx, y: cy - 0.06, w: 0.12, h: 0.12, fill: { color: C.white }, line: { color: C.text, width: 0.75 } });
+      const lw2 = label === "GO" ? 0.3 : 0.55;
+      s.addText(label, { x: cx + 0.16, y: cy - 0.11, w: lw2, h: 0.22, fontFace: F.medium, fontSize: 8.5, color: C.text, margin: 0, valign: "middle" });
+      cx += 0.16 + lw2 + 0.04;
+    }
+  });
   s.addText("Les agents instruisent, les humains décident et signent.", {
     x,
     y: FOOT_Y - 0.6,

@@ -20,7 +20,7 @@ export const COMMON_RULES = `Règles communes à toute l'équipe AI Clearance :
 - Les données sont fictives ; aucune donnée client réelle n'est utilisée.
 - Chaque constat cite sa référence précise (article, annexe, arrêt, référentiel). N'invente jamais un numéro d'article,
   une jurisprudence ou une date : en cas de doute, écris « à vérifier ».
-- Repères AI Act (Règlement (UE) 2024/1689) : l'annexe III, point 5 b) (évaluation de la solvabilité / score de crédit des
+- Repères AI Act (Règlement (UE) 2024/1689) : l'annexe III, point 5(b) (évaluation de la solvabilité / score de crédit des
   personnes physiques, hors détection de fraude) est à haut risque ; la dérogation de l'article 6(3) ne s'applique jamais
   lorsque le système effectue un profilage (art. 6(3), dernier alinéa) ; un développement interne fait de l'organisation
   un fournisseur (art. 16, 17, 43, 47-49) ; déployeur : art. 26, FRIA art. 27 (requise pour les déployeurs de systèmes

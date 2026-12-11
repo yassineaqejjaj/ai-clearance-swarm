@@ -47,7 +47,7 @@ en fournissant au conseiller un **score de solvabilité** et une **explication r
 - Revenus et charges déclarés.
 - Âge, situation familiale, code postal, ancienneté professionnelle.
 - **Agrégation de comptes (DSP2) :** 12 mois de transactions catégorisées automatiquement
-  (ex. "santé / pharmacie", "dons & associations", "jeux d'argent", "loyer").
+  (ex. « santé / pharmacie », « dons & associations », « jeux d'argent », « loyer »).
 - Aucune donnée sensible au sens de l'article 9 du RGPD n'est collectée directement.
 
 ## Architecture envisagée

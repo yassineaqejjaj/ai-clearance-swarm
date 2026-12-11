@@ -180,6 +180,9 @@ export interface CallResult {
   toolCalls: number;
 }
 
+/** Shown on stage when a streamed turn is re-issued after a dropped stream. */
+export const RETRY_NOTICE = "\n\n*(flux interrompu — nouvelle tentative)*\n\n";
+
 export class Caller {
   private readonly client: ClaudeClient;
   private readonly signal: AbortSignal;
@@ -204,17 +207,28 @@ export class Caller {
     let rounds = 0;
     let pauses = 0;
     let jsonRetries = 0;
+    // Text streamed during the current attempt: if the attempt fails after streaming, the stage is told
+    // that what follows is a fresh attempt (the final agent.output replaces the whole text anyway).
+    let streamed = false;
+    const onText = opts.onText
+      ? (text: string) => {
+          streamed = true;
+          opts.onText?.(text);
+        }
+      : undefined;
 
     for (;;) {
       throwIfAborted(signal);
       let message: BetaMessage;
+      streamed = false;
       try {
-        message = await this.once(opts, conversation, tools, signal);
+        message = await this.once({ ...opts, onText }, conversation, tools, signal);
         jsonRetries = 0;
       } catch (error) {
         // Unparseable eager tool input or a dropped stream (not an APIError): re-issue the turn, capped.
         if (signal.aborted || isApiError(error) || jsonRetries >= MAX_JSON_RETRIES) throw error;
         jsonRetries += 1;
+        if (streamed) opts.onText?.(RETRY_NOTICE);
         continue;
       }
       const turnText = textOf(message);

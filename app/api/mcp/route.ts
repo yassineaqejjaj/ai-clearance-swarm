@@ -98,7 +98,40 @@ function checkAuth(req: Request): Response | null {
   return httpError(401, "Unauthorized", { "WWW-Authenticate": 'Bearer realm="registre-ia"' });
 }
 
-/** Spec: servers MUST validate the Origin header (DNS rebinding). Absent Origin = non-browser client: allowed. */
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function hostOf(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  try {
+    return new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/** Hosts this server is legitimately reached on: localhost (any port), CLEARANCE_PUBLIC_URL, Vercel URLs. */
+function allowedHost(host: string): boolean {
+  const h = host.toLowerCase();
+  const hostname = h.startsWith("[") ? h.slice(0, h.indexOf("]") + 1) : h.split(":")[0];
+  if (LOCAL_HOSTNAMES.has(hostname)) return true;
+  const configured = [
+    process.env.CLEARANCE_PUBLIC_URL,
+    process.env.VERCEL_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    ...(process.env.CLEARANCE_MCP_ALLOWED_ORIGINS ?? "").split(","),
+  ]
+    .map((v) => hostOf(v))
+    .filter((v): v is string => Boolean(v));
+  return configured.includes(h);
+}
+
+/**
+ * Spec: servers MUST validate the Origin header (DNS rebinding). Absent Origin = non-browser client:
+ * allowed. A browser request must come from an allow-listed origin AND target an allow-listed Host
+ * (in a rebinding attack both are the attacker's domain, so comparing them with each other proves nothing).
+ * X-Forwarded-Host is client-controlled and ignored.
+ */
 function checkOrigin(req: Request): Response | null {
   const origin = req.headers.get("origin");
   if (!origin) return null;
@@ -108,13 +141,8 @@ function checkOrigin(req: Request): Response | null {
   } catch {
     return httpError(403, "Forbidden origin");
   }
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
-  if (host && originHost === host) return null;
-  const allowed = (process.env.CLEARANCE_MCP_ALLOWED_ORIGINS ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (allowed.includes(origin)) return null;
+  const host = req.headers.get("host") ?? "";
+  if (allowedHost(originHost) && (!host || allowedHost(host))) return null;
   return httpError(403, "Forbidden origin");
 }
 

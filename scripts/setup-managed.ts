@@ -467,12 +467,26 @@ async function ensureEnvironment(client: Anthropic, state: ManagedState): Promis
     // Under limited networking, a session whose agents declare MCP servers fails unless their hosts are allowed.
     allow_mcp_servers: Boolean(MCP_URL),
   };
+  if (!state.environmentId) {
+    // No local state (another machine, lost .managed file): reuse an environment this script created.
+    for await (const env of client.beta.environments.list()) {
+      if (!env.archived_at && env.name === ENVIRONMENT_NAME && env.metadata?.app === APP_TAG) {
+        state.environmentId = env.id;
+        break;
+      }
+    }
+  }
   if (state.environmentId) {
     try {
       const env = await client.beta.environments.retrieve(state.environmentId);
       if (!env.archived_at) {
         const current = env.config.type === "cloud" && env.config.networking.type === "limited" ? env.config.networking : null;
-        if (!current || current.allow_mcp_servers !== networking.allow_mcp_servers) {
+        const drift =
+          !current ||
+          current.allow_mcp_servers !== networking.allow_mcp_servers ||
+          current.allow_package_managers !== networking.allow_package_managers ||
+          JSON.stringify([...(current.allowed_hosts ?? [])].sort()) !== JSON.stringify([...networking.allowed_hosts].sort());
+        if (drift) {
           await client.beta.environments.update(env.id, { config: { type: "cloud", networking } });
           console.log(`Environnement mis à jour : ${env.id} (serveurs MCP ${networking.allow_mcp_servers ? "autorisés" : "bloqués"})`);
         } else {
@@ -651,6 +665,15 @@ async function ensureVault(client: Anthropic, state: ManagedState): Promise<stri
     } catch (error) {
       if (!isNotFound(error)) throw error;
       vaultId = undefined;
+    }
+  }
+  if (!vaultId) {
+    for await (const vault of client.beta.vaults.list()) {
+      if (!vault.archived_at && vault.metadata?.app === APP_TAG) {
+        vaultId = vault.id;
+        console.log(`Coffre réutilisé : ${vaultId}`);
+        break;
+      }
     }
   }
   if (!vaultId) {

@@ -6,6 +6,7 @@ import { Markdown } from "@/lib/markdown";
 import { formatClock, type RunState } from "@/lib/useRun";
 import { SECTION_TITLE } from "./live-dossier";
 import { AI_LABEL, AgentAvatar, AgentDot, Glyph, SectionLabel, SeverityChip, StatusPill } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 /** Side drawer with the full markdown output of one agent, its brief, challenges and tool trail. */
 export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: RunState; onClose: () => void }) {
@@ -18,6 +19,7 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
   const mcpCalls = run.mcpCalls.filter((c) => c.agent === agentId);
   const challenges = agentId === "auditor" ? run.challenges : run.challenges.filter((c) => c.target === agentId);
   const live = agent.status === "working" || agent.status === "revising";
+  const revision = splitRevision(agent.text);
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -101,7 +103,7 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
                 {run.notifications.map((n) => (
                   <li key={n.id} className="rounded-[8px] bg-mist px-4 py-2.5 text-sm text-ink">
                     <span className="mr-2 text-xs text-ink-soft tabular">{formatClock(n.at)}</span>
-                    {n.text}
+                    {frTypo(n.text)}
                     <span className="ml-2 text-[10px] font-medium tracking-wide uppercase">{n.delivered ? "Livré" : "Aperçu"}</span>
                   </li>
                 ))}
@@ -110,13 +112,21 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
           ) : null}
 
           <section>
-            <SectionLabel>{agentId === "auditor" ? "Contre-expertise" : "Analyse"}</SectionLabel>
+            <SectionLabel>{agentId === "auditor" ? "Contre-expertise" : revision ? "Analyse (révisée)" : "Analyse"}</SectionLabel>
             <div className="mt-3">
               {agent.text ? (
                 <>
-                  <Markdown source={agent.text} />
+                  <Markdown source={revision ? revision.revised : agent.text} />
                   {live ? (
                     <span aria-hidden="true" className="mt-1 inline-block h-4 w-[2px] animate-caret" style={{ background: profile.color }} />
+                  ) : null}
+                  {revision ? (
+                    <details className="mt-5 rounded-[8px] bg-mist px-4 py-3">
+                      <summary className="cursor-pointer text-xs font-medium text-ink">Version initiale (contestée)</summary>
+                      <div className="mt-3 opacity-80">
+                        <Markdown source={revision.initial} compact />
+                      </div>
+                    </details>
                   ) : null}
                 </>
               ) : (
@@ -142,7 +152,7 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
                     </div>
                     <p className="mt-2 text-sm text-ink">
                       <span className="font-medium">Affirmé : </span>
-                      {c.claim}
+                      {frTypo(c.claim)}
                     </p>
                     <p className="mt-1 text-sm text-ink">
                       <span className="font-medium">Objection : </span>
@@ -189,4 +199,13 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
       </aside>
     </div>
   );
+}
+
+const REVISION_HEADING = "\n---\n**Révision après contre-expertise**\n";
+
+/** Splits « initial report / revision » (separator shared by every engine): the latest version leads. */
+function splitRevision(text: string): { initial: string; revised: string } | null {
+  const at = text.lastIndexOf(REVISION_HEADING);
+  if (at < 0) return null;
+  return { initial: text.slice(0, at).trim(), revised: text.slice(at + REVISION_HEADING.length).trim() };
 }

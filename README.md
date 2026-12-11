@@ -41,7 +41,7 @@ corrigent et signent un dossier déjà argumenté, au lieu de partir d'une page 
 3. **Le flip** : la Juriste AI Act conclut d'abord « risque limité ». L'Auditeur·rice conteste : le système
    fait du **profilage**, donc la dérogation de l'art. 6(3) ne s'applique pas (dernier alinéa) — et les
    conseillers suivent le score dans **94 %** des cas. La juriste révise : la jauge bascule en direct sur
-   **HAUT RISQUE** (Annexe III, point 5 b).
+   **HAUT RISQUE** (Annexe III, point 5(b)).
 4. **L'escalade** : un haut risque quitte le modèle « spécialiste » (Sonnet) pour l'**Associé·e juridique senior**
    (Opus), qui confirme le double rôle fournisseur / déployeur.
 5. **Le vote** : « Faut-il autoriser un pilote restreint avant la levée des écarts bloquants ? » — trois Juristes

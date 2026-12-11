@@ -72,21 +72,37 @@ export function WarRoom({
   const speed = replaySpeed(run);
   const shownElapsed = elapsed * speed;
 
+  // Left column tabs, with auto-switch to the panel of the latest key moment.
+  const tabs = useAutoTabs(run.focus, run.startedAt ?? 0);
+
+  // Deep dives (S10): the running one is announced in the header and its list is scrolled into view.
+  const activeDive = [...run.deepDives].reverse().find((d) => !d.answer) ?? null;
+  const deepDivesRef = useRef<HTMLElement | null>(null);
+  const diveCount = run.deepDives.length;
+  useEffect(() => {
+    if (!diveCount) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    deepDivesRef.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [diveCount]);
+
   // Finale: shortly after completion, once per run.
   const ready = run.status === "completed" && Boolean(run.dossier);
   const [finaleFor, setFinaleFor] = useState<string | null>(null);
   const [dismissedFor, setDismissedFor] = useState<string | null>(null);
   const runKey = run.runId ?? String(run.startedAt ?? "");
+  // When the team just learned something (S3), leave the memory panel on screen a little longer
+  // before the finale covers it.
+  const learnedCount = run.learned.length;
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => setFinaleFor(runKey), 700);
+    if (learnedCount > 0) tabs.select("memory");
+    const timer = window.setTimeout(() => setFinaleFor(runKey), learnedCount > 0 ? Math.max(1_500, 2_600 / speed) : 700);
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, runKey]);
   const finaleOpen = ready && finaleFor === runKey && dismissedFor !== runKey && !openAgent;
   const closeFinale = useCallback(() => setDismissedFor(runKey), [runKey]);
 
-  // Left column tabs, with auto-switch to the panel of the latest key moment.
-  const tabs = useAutoTabs(run.focus, run.startedAt ?? 0);
 
   // Vote overlay: prominent while the vote runs, folds into the dossier column a few seconds after the
   // decision (or when the presenter closes it).
@@ -123,9 +139,13 @@ export function WarRoom({
         <div className="flex min-w-0 flex-1 items-center gap-5">
           <BrandLockup brandName={brandName} compact />
           <span aria-hidden="true" className="h-9 w-px bg-mist-deep" />
-          <div className="min-w-0">
+          <div className="min-w-[240px]">
             <h1 className="truncate text-xl leading-tight font-medium text-ink">{title}</h1>
-            <p className="truncate text-xs font-light text-ink">{organisation}</p>
+            {/* The « (fictive) » disclaimer is never truncated away. */}
+            <p className="flex min-w-0 items-baseline gap-1 text-xs font-light text-ink">
+              <span className="truncate">{organisation.replace(/\s*\((?:fictive?|fictif)\)\s*$/i, "")}</span>
+              {/\((?:fictive?|fictif)\)\s*$/i.test(organisation) ? <span className="shrink-0">(fictive)</span> : null}
+            </p>
           </div>
           <EngineBadge engine={run.engine} />
         </div>
@@ -144,8 +164,8 @@ export function WarRoom({
                 rejeu ×{Number(speed.toFixed(2)).toLocaleString("fr-FR")}
               </span>
             ) : null}
-            <span className="font-medium">vs revue manuelle</span>
-            <span>
+            <span className="hidden font-medium min-[1500px]:inline">vs revue manuelle</span>
+            <span className="hidden min-[1500px]:inline">
               {stageCase.manualReviewDays} jours · {stageCase.manualExperts} experts
             </span>
           </span>
@@ -271,6 +291,12 @@ export function WarRoom({
                 Escalade senior
               </Pill>
             ) : null}
+            {activeDive ? (
+              <Pill testId="deepdive-badge" className="animate-fade" title={activeDive.question}>
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-poppy" />
+                Approfondissement n°{"\u00A0"}{activeDive.iteration} · {AGENTS[activeDive.investigator]?.name ?? activeDive.investigator}
+              </Pill>
+            ) : null}
             {voice ? (
               <Pill
                 testId="skill-applied"
@@ -284,7 +310,7 @@ export function WarRoom({
           <div className="relative min-h-0 flex-1">
             <Constellation run={run} onOpenAgent={setOpenAgent} onOpenChannel={() => tabs.select("channel")} />
             {voteOverlay && vote ? (
-              <div className="absolute inset-0 z-30 flex items-center justify-center bg-[rgb(255_255_255/0.85)] p-2">
+              <div className="absolute inset-0 z-30 flex items-start justify-center overflow-y-auto bg-[rgb(255_255_255/0.85)] p-2 pt-[4vh]">
                 <VoteCard vote={vote} onClose={() => setVoteFolded(voteKey)} />
               </div>
             ) : null}
@@ -308,9 +334,8 @@ export function WarRoom({
           <VerdictBanner verdicts={run.verdicts} final={Boolean(run.dossier)} />
           <EscalationNote run={run} onOpenAgent={setOpenAgent} />
           {vote && !voteOverlay ? <VoteSummary vote={vote} onExpand={() => setVoteFolded(null)} /> : null}
-          <ChallengesList run={run} onOpenAgent={setOpenAgent} />
           {run.deepDives.length ? (
-            <section aria-label="Approfondissements">
+            <section ref={deepDivesRef} aria-label="Approfondissements" className="scroll-mt-2">
               <SectionLabel
                 right={
                   <span className="text-xs font-medium text-ink tabular">
@@ -325,6 +350,7 @@ export function WarRoom({
               </div>
             </section>
           ) : null}
+          <ChallengesList run={run} onOpenAgent={setOpenAgent} />
           <SectionsProgress run={run} onOpenAgent={setOpenAgent} />
           <p className="pb-1 text-[11px] font-light text-ink">{AI_LABEL}.</p>
         </aside>

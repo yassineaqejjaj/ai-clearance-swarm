@@ -13,6 +13,7 @@ import type { VotePosition, VoteStance } from "@/lib/protocol";
 import type { VoteBallot, VoteState } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AGENT_ICON, Glyph, tint } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 export const STANCE_LABEL: Record<VoteStance, string> = {
   prudent: "Prudent",
@@ -95,7 +96,7 @@ export function VoteCard({ vote, onClose }: { vote: VoteState; onClose?: () => v
         ) : null}
       </div>
       <div className="px-7 pt-5 pb-6">
-        <p className="text-[26px] leading-snug font-light text-ink 2xl:text-[32px]">{vote.question}</p>
+        <p className="text-[26px] leading-snug font-light text-ink 2xl:text-[32px]">{frTypo(vote.question)}</p>
         <ol className="mt-5 grid grid-cols-3 gap-4">
           {voters.map((voter) => {
             const ballot = vote.ballots.find((b) => b.voterId === voter.voterId) ?? vote.ballots.find((b) => b.stance === voter.stance);
@@ -116,7 +117,9 @@ export function VoteCard({ vote, onClose }: { vote: VoteState; onClose?: () => v
                     style={{ animationDelay: `${delays.get(ballot.voterId) ?? 0}ms` }}
                   >
                     <PositionChip position={ballot.position} large />
-                    <p className="mt-3 line-clamp-5 text-[15px] leading-snug text-ink 2xl:text-[17px]">{ballot.rationale}</p>
+                    <p className="mt-3 line-clamp-6 text-[15px] leading-snug text-ink min-[1400px]:line-clamp-7 2xl:text-[17px]" title={ballot.rationale}>
+                      {frTypo(ballot.rationale)}
+                    </p>
                   </div>
                 ) : (
                   <p className="mt-4 animate-shimmer text-[15px] font-light text-ink">Délibère…</p>
@@ -127,19 +130,24 @@ export function VoteCard({ vote, onClose }: { vote: VoteState; onClose?: () => v
         </ol>
         {vote.result ? (
           <div
-            className="mt-5 flex animate-rise flex-wrap items-baseline gap-x-5 gap-y-1 rounded-[8px] bg-poppy-lighter px-5 py-3.5"
+            className="mt-5 flex min-h-[132px] animate-rise flex-wrap content-start items-baseline gap-x-5 gap-y-1 rounded-[8px] bg-poppy-lighter px-5 py-3.5"
             style={{ animationDelay: `${resultDelay}ms` }}
             data-testid="vote-result"
           >
             <p className="text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Décision du coordinateur</p>
-            <p className="text-[24px] leading-tight font-semibold text-ink 2xl:text-[28px]">{vote.result.decision}</p>
+            <p className="text-[24px] leading-tight font-semibold text-ink 2xl:text-[28px]">{frTypo(vote.result.decision)}</p>
             <p className="text-[13px] font-medium text-ink tabular">
               {vote.result.tally.OUI ?? 0} oui · {vote.result.tally.NON ?? 0} non · {vote.result.tally.NUANCE ?? 0} nuancé
             </p>
-            <p className="basis-full text-[14px] leading-snug font-light text-ink line-clamp-2">{vote.result.rationale}</p>
+            <p className="basis-full text-[13.5px] leading-snug font-light text-ink line-clamp-4" title={vote.result.rationale}>
+              {frTypo(vote.result.rationale)}
+            </p>
           </div>
         ) : (
-          <p className="mt-5 text-[13px] font-light text-ink">Le coordinateur tranchera après les trois votes.</p>
+          // Same height as the decision block, so the card does not jump when it arrives.
+          <p className="mt-5 flex min-h-[132px] items-center rounded-[8px] bg-mist px-5 text-[13px] font-light text-ink">
+            Le coordinateur tranchera après les trois votes.
+          </p>
         )}
       </div>
     </section>
@@ -152,7 +160,7 @@ export function VoteSummary({ vote, onExpand }: { vote: VoteState; onExpand: () 
     <section aria-label="Vote" data-testid="vote-summary">
       <button type="button" onClick={onExpand} className="w-full rounded-[8px] bg-mist px-4 py-3 text-left hover:bg-mist-deep/60">
         <p className="text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Vote à trois voix</p>
-        <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink">{vote.question}</p>
+        <p className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink">{frTypo(vote.question)}</p>
         <p className="mt-2 flex flex-wrap gap-1.5">
           {vote.ballots.map((b) => (
             <span key={b.voterId} className="inline-flex items-center gap-1 text-[11px] font-light text-ink">
@@ -160,7 +168,7 @@ export function VoteSummary({ vote, onExpand }: { vote: VoteState; onExpand: () 
             </span>
           ))}
         </p>
-        {vote.result ? <p className="mt-2 text-[13px] font-medium text-ink">→ {vote.result.decision}</p> : null}
+        {vote.result ? <p className="mt-2 text-[13px] font-medium text-ink">→ {frTypo(vote.result.decision)}</p> : null}
       </button>
     </section>
   );

@@ -5,6 +5,7 @@ import type { MemoryOpEntry, RunStatus } from "@/lib/useRun";
 import { formatClock } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AgentDot, SectionLabel } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 type Tag = "réutilisé" | "appris" | "confirmé";
 
@@ -66,6 +67,14 @@ export function MemoryPanel({
       ) : null}
 
       <Scope
+        testId="memory-scope-cabinet"
+        title="Cabinet"
+        subtitle="Leçons transverses, réutilisées pour tous les clients"
+        recalled={cab.recalled}
+        learned={cab.learned}
+        empty="Aucune leçon du cabinet pour l'instant : elles s'accumulent d'un client à l'autre."
+      />
+      <Scope
         title="Organisation"
         subtitle={organisation}
         recalled={org.recalled}
@@ -75,14 +84,6 @@ export function MemoryPanel({
             ? "Premier projet instruit pour cette organisation : rien en mémoire. Le curateur retiendra les faits réutilisables en fin d'analyse."
             : "Rien en mémoire pour cette organisation."
         }
-      />
-      <Scope
-        testId="memory-scope-cabinet"
-        title="Cabinet"
-        subtitle="Leçons transverses, réutilisées pour tous les clients"
-        recalled={cab.recalled}
-        learned={cab.learned}
-        empty="Aucune leçon du cabinet pour l'instant : elles s'accumulent d'un client à l'autre."
       />
     </section>
   );
@@ -149,7 +150,9 @@ function MemoryRow({ item, tag, delayMs = 0 }: { item: MemoryItem; tag: Tag; del
         <AgentDot agent={item.agent} size={7} />
         <span className="truncate text-[10.5px] font-light text-ink">{item.source}</span>
       </span>
-      <span className="mt-1 block text-[12px] leading-snug text-ink">{item.fact}</span>
+      <span className="mt-1 line-clamp-2 text-[12px] leading-snug text-ink" title={item.fact}>
+        {frTypo(item.fact)}
+      </span>
     </li>
   );
 }

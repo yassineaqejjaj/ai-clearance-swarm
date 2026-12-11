@@ -9,6 +9,7 @@
  */
 
 import { Fragment, type ReactNode } from "react";
+import { frTypo } from "./typo";
 
 type Block =
   | { kind: "heading"; level: 1 | 2 | 3 | 4; text: string }
@@ -162,7 +163,7 @@ export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
   let n = 0;
   for (const match of text.matchAll(INLINE)) {
     const index = match.index ?? 0;
-    if (index > last) out.push(text.slice(last, index));
+    if (index > last) out.push(frTypo(text.slice(last, index)));
     const key = `${keyPrefix}-${n++}`;
     if (match[2] !== undefined || match[3] !== undefined) {
       const inner = match[2] ?? match[3] ?? "";
@@ -177,13 +178,13 @@ export function renderInline(text: string, keyPrefix = "i"): ReactNode[] {
     }
     last = index + match[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(frTypo(text.slice(last)));
   return out;
 }
 
 /** Strips inline markdown (for excerpts, aria labels and plain-text previews). */
 export function stripMarkdown(text: string): string {
-  return text
+  return frTypo(text)
     .replace(/\*\*([^*]+?)\*\*/g, "$1")
     .replace(/__([^_]+?)__/g, "$1")
     .replace(/`([^`]+)`/g, "$1")

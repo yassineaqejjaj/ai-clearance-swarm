@@ -3,6 +3,7 @@
 import { AGENTS } from "@/lib/agents";
 import { formatClock, type TimelineEntry } from "@/lib/useRun";
 import { AgentDot } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 const KIND_WORD = { brief: "brief", report: "rapport", challenge: "contestation", revision: "révision", escalation: "escalade" } as const;
 
@@ -20,7 +21,7 @@ export function Ticker({ timeline }: { timeline: TimelineEntry[] }) {
             className={`flex h-8 max-w-[380px] shrink-0 items-center gap-2 rounded-full px-3 text-xs ${
               index === 0 ? "animate-slide-in" : ""
             } ${entry.level === "warn" ? "bg-poppy-lighter" : "bg-mist"}`}
-            title={entry.message}
+            title={frTypo(entry.message)}
           >
             <span className="font-medium text-ink-soft tabular">{formatClock(entry.at)}</span>
             {entry.kind === "handoff" && entry.agent && entry.to ? (
@@ -38,7 +39,7 @@ export function Ticker({ timeline }: { timeline: TimelineEntry[] }) {
               {entry.kind === "handoff" && entry.handoffKind ? (
                 <span className="font-medium">{KIND_WORD[entry.handoffKind]} · </span>
               ) : null}
-              {entry.message}
+              {frTypo(entry.message)}
             </span>
           </li>
         ))}

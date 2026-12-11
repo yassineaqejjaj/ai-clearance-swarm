@@ -20,7 +20,7 @@ verdict et chiffres restent exactement ceux validés par l'équipe.
    L'esprit « we'll make it real » se traduit en français par : « nous le mettons en œuvre avec vous »,
    « voici comment nous y allons », « livré en semaine 6 ».
 2. **Concrète** — des spécificités de mise en œuvre : un livrable nommé (AIPD, FRIA, avenant région UE,
-   registre d'informations), un responsable (DPO, RSSI, Direction des risques), une échéance (semaine,
+   registre d'informations), un responsable (RSSI, direction des risques, DPO pour avis), une échéance (semaine,
    phase, trimestre), un effort (jours-homme).
 3. **Assurée, sans arrogance** — on tranche et on assume. Pas de conditionnel de précaution là où le
    texte est clair ; un « à vérifier » franc là où il ne l'est pas.
@@ -42,10 +42,11 @@ verdict et chiffres restent exactement ceux validés par l'équipe.
 
 **Voix Devoteam (après)**
 > CreditSense est un système à haut risque (AI Act, annexe III, point 5(b)) : la banque en est
-> fournisseur et déployeur. Le passage en production est possible — sous trois conditions que nous
-> levons avec vous en six semaines : l'AIPD validée par le DPO (RGPD art. 35), la FRIA réalisée avant
-> le premier déploiement (AI Act art. 27) et l'avenant région UE signé avec le fournisseur du modèle de
-> langage, clauses DORA art. 30 incluses. Responsable du pilotage : la Direction des risques.
+> fournisseur et déployeur. Le passage en production est possible au mois 6 : nous levons en six
+> semaines l'AIPD (avis du DPO, RGPD art. 35(2)) et la FRIA (AI Act art. 27), signons l'avenant région
+> UE (DORA art. 30), puis bouclons le dossier fournisseur — évaluation de conformité, déclaration UE,
+> marquage CE, enregistrement (AI Act art. 43, 47 à 49). Responsable du pilotage : la direction des
+> risques.
 
 Ce qui a changé : verbes d'action, conditions comptées et datées, responsable nommé, articles conservés
 à l'identique, plus aucun conditionnel de précaution.
@@ -82,7 +83,8 @@ métiers**. C'est la partie que le sponsor lit en premier.
 
 - **3 à 5 puces**, ni plus ni moins. Une idée par puce, 15 à 35 mots.
 - Chaque puce commence par **ce qui change pour le lecteur** (un verbe ou une conséquence), pas par un
-  article de loi : « Vos conseillers… », « Votre calendrier… », « Votre budget… », « Vous signez… ».
+  article de loi : « Vos conseillers… », « Votre calendrier… », « Votre budget… », « Vous signez… »,
+  « Dès la semaine 1, … ». Pas d'étiquette en tête de puce (« Budget : », « Semaine 1 : »).
 - Couvrir, dans cet ordre si possible : (1) la décision et son effet immédiat ; (2) l'impact sur le
   calendrier ; (3) l'impact sur les équipes ou les clients ; (4) l'effort ou le coût ; (5) ce que le
   comité doit signer ou arbitrer.
@@ -95,15 +97,16 @@ métiers**. C'est la partie que le sponsor lit en premier.
   le style neutre de la méthode.
 
 Exemple (CreditSense, GO sous conditions — chiffres illustratifs, à reprendre du dossier réel) :
-- Vous pouvez dire oui à CreditSense, mais pas encore à sa mise en production : trois conditions
-  bloquantes sont à lever d'abord.
-- Votre calendrier tient si l'AIPD, la FRIA et l'avenant région UE sont bouclés en six semaines ;
-  au-delà, le T2 2027 glisse.
+- Vous pouvez dire oui à CreditSense, mais pas encore à sa mise en production : trois écarts
+  bloquants sont à lever d'abord, dont le dossier fournisseur (évaluation de conformité au mois 6).
+- Votre calendrier tient si l'AIPD et la FRIA sont bouclées en six semaines et l'avenant région UE
+  signé en semaine 10 ; au-delà, le T2 2027 glisse.
 - Vos conseillers gardent la décision, et ils doivent pouvoir le prouver : formation, droit de
   dérogation tracé et revue des refus par un second niveau.
-- Comptez environ 180 jours-homme de mise en conformité, à absorber dans le budget de 1,2 M€.
-- Vous signez à six : DPO, RSSI, Direction des risques, Direction juridique, sponsor métier et
-  responsable de la validation des modèles.
+- Comptez environ N jours-homme de mise en conformité (chiffre repris du dossier), à absorber dans le
+  budget du projet.
+- Vous signez à cinq — RSSI, direction des risques, direction juridique, sponsor métier, responsable
+  de la validation des modèles — et le DPO rend son avis (rôle consultatif, à vérifier).
 
 ## 4. Vocabulaire
 
@@ -143,8 +146,14 @@ La voix ne doit **jamais** rendre le dossier moins exact. Règles non négociabl
   porteur » ; « à haut risque » ne devient pas « sensible ».
 - Le registre de certitude est conservé : un « à vérifier » reste un « à vérifier » ; « par analogie »
   (SCHUFA appliqué à un score interne) reste « par analogie ».
-- Ne jamais ajouter une promesse de résultat juridique (« vous serez conforme ») : on s'engage sur des
-  livrables et des échéances, pas sur la décision d'une autorité.
+- Ne jamais ajouter une promesse de résultat juridique (« vous serez conforme », « sans exposer un seul
+  client ») : on s'engage sur des livrables et des échéances, pas sur la décision d'une autorité.
+- Rôle du DPO : le responsable du traitement conduit l'AIPD et **recueille l'avis** du DPO (RGPD
+  art. 35(2) et 39(1)(c)). Jamais « AIPD validée par le DPO » ni « le DPO lance l'AIPD ».
+- Le dossier est **une aide à la décision, à faire valider par les juristes de l'organisation**. La
+  voix ne le présente jamais comme l'avis d'un cabinet d'avocats ni comme une consultation juridique
+  (encadrement de la consultation juridique en France, loi n° 71-1130 du 31 décembre 1971 — à
+  vérifier) : « nous recommandons » vaut recommandation de partenaire, pas opinion juridique.
 - Le verdict, la classe de risque, les écarts, les conditions et les chiffres sont **recopiés**, pas
   reformulés au point d'en changer le sens.
 
@@ -154,7 +163,8 @@ La voix ne doit **jamais** rendre le dossier moins exact. Règles non négociabl
   « comment nous y allons » (délai, effort, coût).
 - `verdictRationale` : un paragraphe qui se lit d'une traite ; qualification ⇒ écarts ⇒ décision ⇒
   premier jalon.
-- `conditions` : impératives et vérifiables (« AIPD validée par le DPO avant la mise en production »).
+- `conditions` : impératives et vérifiables (« AIPD conduite, avis du DPO recueilli, avant la mise en
+  production »).
 - `roadmap` : intitulés de phases actifs (« Lever les bloquants », « Mettre en production sous
   contrôle »), actions commençant par un verbe, un responsable implicite ou explicite.
 - `whatThisMeansForYou` : voir §3.

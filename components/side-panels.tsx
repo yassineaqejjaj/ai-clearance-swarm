@@ -12,6 +12,7 @@ import { AGENTS } from "@/lib/agents";
 import { formatClock, type McpCallEntry, type NotifyEntry, type RunStatus } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AGENT_ICON, AgentDot } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 export function RegistryPanel({ calls, status }: { calls: McpCallEntry[]; status: RunStatus }) {
   const newestFirst = [...calls].reverse();
@@ -117,7 +118,7 @@ export function ChannelPanel({ notifications, status }: { notifications: NotifyE
                     {n.delivered ? "Livré" : "Aperçu"}
                   </span>
                 </p>
-                <p className="mt-0.5 text-[12.5px] leading-snug text-ink">{n.text}</p>
+                <p className="mt-0.5 text-[12.5px] leading-snug text-ink">{frTypo(n.text)}</p>
               </div>
             </li>
           ))}

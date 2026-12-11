@@ -24,6 +24,7 @@
 import { AGENTS, ROSTER, SPECIALISTS, isAgentId, type AgentId } from "../agents.ts";
 import { DOSSIER_JSON_SCHEMA, RISK_LABEL, isDossier, type DeepDive, type Dossier, type VoteRecord } from "../dossier.ts";
 import { MCP_SERVER_NAME } from "../mcp/contract.ts";
+import { messengerCostUsd } from "../notify.ts";
 import { CABINET_FILE, MemoryFs, changedMemoryItems, memoryItemsFromFs, organisationFile } from "../memory-tool.ts";
 import type { Challenge, EngineContext, MemoryItem, VotePosition, VoteStance } from "../protocol.ts";
 import {
@@ -186,7 +187,8 @@ export async function runDirect(ctx: EngineContext): Promise<void> {
   const escalationEnabled = options.escalation !== false;
   const deepDiveMax = envInt("CLEARANCE_DEEPDIVE_MAX", 3, 0, 5);
   const maxCostUsd = envPositive("CLEARANCE_MAX_COST_USD", 10);
-  const overBudget = () => meter.cost >= maxCostUsd;
+  // The Messager's Haiku lines (lib/notify.ts) count toward the same cap.
+  const overBudget = () => meter.cost + messengerCostUsd(ctx) >= maxCostUsd;
 
   // (1) Start ------------------------------------------------------------------------------
   const kase = resolveCase(request);
@@ -625,6 +627,7 @@ export async function runDirect(ctx: EngineContext): Promise<void> {
         challengeText,
         aiactDisplay: reports.get("aiact")?.display ?? "",
         seniorText: seniorBlock(),
+        overBudget,
       });
       if (outcome) {
         voteRecord = outcome.record;
@@ -773,7 +776,11 @@ export async function runDirect(ctx: EngineContext): Promise<void> {
 
   // (9) Memory curator with the Memory tool (S3) ------------------------------------------------------
   throwIfAborted(signal);
-  await curateMemory({ caller, emit, signal, log, kase, dossier, memory, memFs, orgFile });
+  if (overBudget()) {
+    log("Mémoire non mise à jour : plafond de coût du run atteint.", "coordinator", "warn");
+  } else {
+    await curateMemory({ caller, emit, signal, log, kase, dossier, memory, memFs, orgFile });
+  }
 
   // (10) Done -------------------------------------------------------------------------------------
   metrics();
@@ -797,6 +804,7 @@ interface VoteContext {
   challengeText: string;
   aiactDisplay: string;
   seniorText: string;
+  overBudget: () => boolean;
 }
 
 async function runVote(v: VoteContext): Promise<{ record: VoteRecord; condition: string } | null> {
@@ -825,6 +833,10 @@ async function runVote(v: VoteContext): Promise<{ record: VoteRecord; condition:
   const question = truncate(call.question, 300);
   if (!call.contentious || !question) {
     log("Pas d'arbitrage contesté : pas de vote.", "coordinator");
+    return null;
+  }
+  if (v.overBudget()) {
+    log("Vote non lancé : plafond de coût du run atteint.", "coordinator", "warn");
     return null;
   }
   const voteId = `${v.runId}-vote`;
@@ -877,6 +889,19 @@ async function runVote(v: VoteContext): Promise<{ record: VoteRecord; condition:
   }
   const tally = Object.fromEntries(VOTE_POSITIONS.map((p) => [p, 0])) as Record<VotePosition, number>;
   for (const c of cast) tally[c.ballot.position] += 1;
+  if (v.overBudget()) {
+    // The vote is already on stage: close it with the tally instead of a coordinator synthesis.
+    const majority = VOTE_POSITIONS.reduce((a, b) => (tally[b] > tally[a] ? b : a));
+    const record: VoteRecord = {
+      question,
+      decision: `Majorité ${majority} (${tally[majority]}/${cast.length}) — synthèse non rédigée : plafond de coût atteint`,
+      rationale: "Le plafond de coût du run est atteint : l'arbitrage reste à instruire par le comité à partir des bulletins.",
+      ballots: cast.map((c) => ({ stance: c.stance, position: c.ballot.position, rationale: truncate(c.ballot.rationale, 600) })),
+    };
+    emit({ type: "vote.result", voteId, decision: record.decision, rationale: record.rationale, tally });
+    log("Synthèse du vote non rédigée : plafond de coût du run atteint.", "coordinator", "warn");
+    return { record, condition: "" };
+  }
   const synthesis = await caller.structured({
     agent: "coordinator",
     system: v.coordinatorSystem,

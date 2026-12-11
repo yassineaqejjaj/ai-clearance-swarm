@@ -131,11 +131,17 @@ export function AgentAvatar({ agent, size = 32, active = false }: { agent: Agent
 }
 
 export function AgentDot({ agent, size = 8 }: { agent: AgentId; size?: number }) {
+  // The Messager is not an analyst: an outline dot keeps it apart from the specialists' legend colours.
+  const outline = agent === "messenger";
   return (
     <span
       aria-hidden="true"
       className="inline-block shrink-0 rounded-full"
-      style={{ width: size, height: size, background: AGENTS[agent].color }}
+      style={
+        outline
+          ? { width: size, height: size, border: `1.5px solid ${AGENTS[agent].color}`, background: "transparent" }
+          : { width: size, height: size, background: AGENTS[agent].color }
+      }
     />
   );
 }

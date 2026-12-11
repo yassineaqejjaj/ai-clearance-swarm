@@ -112,7 +112,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   senior: {
     id: "senior",
-    icon: "keyStakeholder",
+    icon: "riskPlans",
     name: "Associé·e juridique senior",
     role: "Escalade · haut risque",
     monogram: "AS",
@@ -128,7 +128,8 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
     name: "Messager",
     role: "Fil Slack #comite-ia",
     monogram: "MS",
-    color: "#FCA2AE",
+    // Dark Grey, drawn as an OUTLINE legend dot (components/ui.tsx AgentDot): Poppy Light is for shapes only.
+    color: "#3C3C3A",
     skill: "clearance-method",
     tier: "fast",
     description:

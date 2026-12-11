@@ -10,6 +10,7 @@
  * Brand images are read from public/brand at runtime; a missing image is skipped, never fatal.
  */
 
+import { NBSP, frTypo } from "./typo.ts";
 import {
   AlignmentType,
   BorderStyle,
@@ -202,15 +203,7 @@ export function normaliseDossier(input: Dossier): Dossier {
   };
 }
 
-export const NBSP = "\u00A0";
-
-/**
- * French typography: non-breaking space before « : ; ! ? » and inside guillemets, so that
- * punctuation never starts a line. Spaces already non-breaking are left untouched.
- */
-export function frTypo(value: string): string {
-  return value.replace(/[ \u202F]+([:;!?»])/g, `${NBSP}$1`).replace(/«[ \u202F]+/g, `«${NBSP}`);
-}
+export { NBSP, frTypo };
 
 /** fr-FR grouping uses U+202F (narrow no-break space), which some fonts lack: use a regular NBSP. */
 export function frNumber(value: number, maxFractionDigits = 0): string {
@@ -463,11 +456,12 @@ function cell(children: Paragraph[], o: CellOpts): TableCell {
 }
 
 /** Small table-sized paragraph(s). */
-function cellText(value: string, style: RunStyle = {}, align?: Align): Paragraph {
+function cellText(value: string, style: RunStyle = {}, align?: Align, keepNext = false): Paragraph {
   return new Paragraph({
     children: runs(value || "—", { size: SIZE.table, ...style }),
     alignment: align,
     spacing: { after: 0 },
+    keepNext,
   });
 }
 
@@ -482,8 +476,8 @@ function pillRun(label: string, fill: string, color: string = C.text, size: numb
   });
 }
 
-function pillCell(label: string, fill: string, color: string, width: number): TableCell {
-  return cell([new Paragraph({ children: [pillRun(label, fill, color)], spacing: { after: 0 } })], { width });
+function pillCell(label: string, fill: string, color: string, width: number, keepNext = false): TableCell {
+  return cell([new Paragraph({ children: [pillRun(label, fill, color)], spacing: { after: 0 }, keepNext })], { width });
 }
 
 function headerRow(labels: string[], widths: number[]): TableRow {
@@ -491,7 +485,8 @@ function headerRow(labels: string[], widths: number[]): TableRow {
     tableHeader: true,
     cantSplit: true,
     children: labels.map((label, i) =>
-      cell([cellText(label, { ...MEDIUM, color: C.white, size: SIZE.small })], { width: widths[i], fill: C.poppy }),
+      // keepNext: the header row never stays alone at the bottom of a page.
+      cell([cellText(label, { ...MEDIUM, color: C.white, size: SIZE.small }, undefined, true)], { width: widths[i], fill: C.poppy }),
     ),
   });
 }
@@ -573,7 +568,7 @@ function bandCard(label: string, body: Paragraph[]): Table {
       new TableRow({
         cantSplit: true,
         children: [
-          cell([cellText(label.toUpperCase(), { ...MEDIUM, color: C.white, size: SIZE.small, characterSpacing: 20 })], {
+          cell([cellText(label.toUpperCase(), { ...MEDIUM, color: C.white, size: SIZE.small, characterSpacing: 20 }, undefined, true)], {
             width: CONTENT_WIDTH,
             fill: C.poppy,
             margins: 80,
@@ -787,7 +782,7 @@ function gapsBlock(d: Dossier): Block[] {
     return `${n} ${SEVERITY_STYLE[s].label.toLowerCase()}${n > 1 ? "s" : ""}`;
   }).join(" · ");
   return [
-    para(`${d.gaps.length} écart${d.gaps.length > 1 ? "s" : ""}${NBSP}: ${counts}.`, { color: C.muted }),
+    para(`${d.gaps.length} écart${d.gaps.length > 1 ? "s" : ""}${NBSP}: ${counts}.`, { color: C.muted }, { keepNext: true }),
     grid(
       [
         headerRow(["ID", "Écart", "Sévérité", "Responsable", "Référence"], w),
@@ -852,14 +847,16 @@ function voteBlock(vote: VoteRecord): Block[] {
       grid(
         [
           headerRow(["Posture", "Vote", "Argumentaire"], w),
-          ...vote.ballots.map((b) => {
+          ...vote.ballots.map((b, i) => {
             const p = POSITION_STYLE[b.position];
+            // The three ballots stay on one page (short table): keep each row with the next.
+            const keep = i < vote.ballots.length - 1;
             return new TableRow({
               cantSplit: true,
               children: [
-                cell([cellText(STANCE_LABEL[b.stance], MEDIUM)], { width: w[0] }),
-                pillCell(p.label, p.fill, C.text, w[1]),
-                cell([cellText(b.rationale)], { width: w[2] }),
+                cell([cellText(STANCE_LABEL[b.stance], MEDIUM, undefined, keep)], { width: w[0] }),
+                pillCell(p.label, p.fill, C.text, w[1], keep),
+                cell([cellText(b.rationale, {}, undefined, keep)], { width: w[2] }),
               ],
             });
           }),
@@ -886,13 +883,14 @@ function roadmapBlock(d: Dossier): Block[] {
     grid(
       [
         headerRow(["Phase", "Horizon", "Actions", "Charge (j-h)"], w),
-        ...d.roadmap.map(
-          (p) =>
-            new TableRow({
+        ...d.roadmap.map((p, i) => {
+          // The last phase stays with the Total row.
+          const keep = i === d.roadmap.length - 1;
+          return new TableRow({
               cantSplit: true,
               children: [
-                cell([cellText(p.phase, MEDIUM)], { width: w[0] }),
-                cell([cellText(p.horizon)], { width: w[1] }),
+                cell([cellText(p.phase, MEDIUM, undefined, keep)], { width: w[0] }),
+                cell([cellText(p.horizon, {}, undefined, keep)], { width: w[1] }),
                 cell(
                   p.actions.length
                     ? p.actions.map(
@@ -901,15 +899,16 @@ function roadmapBlock(d: Dossier): Block[] {
                             children: runs(a, { size: SIZE.table }),
                             numbering: { reference: NUM_BULLETS, level: 1 },
                             spacing: { after: 20 },
+                            keepNext: keep,
                           }),
                       )
-                    : [cellText("—")],
+                    : [cellText("—", {}, undefined, keep)],
                   { width: w[2] },
                 ),
-                cell([cellText(frNumber(p.effortDays, 1), SEMI, AlignmentType.RIGHT)], { width: w[3] }),
+                cell([cellText(frNumber(p.effortDays, 1), SEMI, AlignmentType.RIGHT, keep)], { width: w[3] }),
               ],
-            }),
-        ),
+            });
+        }),
         new TableRow({
           cantSplit: true,
           children: [

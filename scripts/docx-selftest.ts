@@ -23,7 +23,7 @@ export const fixture: Dossier = {
   riskClass: "HAUT_RISQUE",
   role: "FOURNISSEUR_ET_DEPLOYEUR",
   executiveSummary: [
-    "CreditSense est un système d'IA à haut risque (AI Act, annexe III, point 5 b) : l'évaluation de la solvabilité des personnes physiques relève de l'annexe III et la dérogation de l'article 6(3) est exclue car le système effectue un profilage.",
+    "CreditSense est un système d'IA à haut risque (AI Act, annexe III, point 5(b)) : l'évaluation de la solvabilité des personnes physiques relève de l'annexe III et la dérogation de l'article 6(3) est exclue car le système effectue un profilage.",
     "La banque, qui a développé le modèle en interne, est à la fois fournisseur (art. 16, 43, 49) et déployeur (art. 26, AIPD et FRIA art. 27) ; l'arrêt SCHUFA (CJUE C-634/21) rend l'article 22 du RGPD applicable puisque les conseillers suivent le score dans 94 % des cas.",
     "Mise en production possible sous conditions : 5 écarts bloquants à lever (AIPD/FRIA, neutralisation des catégories sensibles DSP2, région UE contractualisée, registre DORA, documentation technique), pour environ 140 j-h et 310 000 € de build.",
   ],
@@ -34,7 +34,7 @@ export const fixture: Dossier = {
       agent: "aiact",
       title: "Qualification au regard du Règlement (UE) 2024/1689",
       summary:
-        "La fiche présente le score comme « indicatif », mais l'usage réel (94 % de suivi) en fait un élément déterminant de la décision d'octroi. Le système relève de l'annexe III, point 5 b. Le calendrier des obligations haut risque doit être vérifié au regard du texte en vigueur (proposition Digital Omnibus de novembre 2025).",
+        "La fiche présente le score comme « indicatif », mais l'usage réel (94 % de suivi) en fait un élément déterminant de la décision d'octroi. Le système relève de l'annexe III, point 5(b). Le calendrier des obligations haut risque doit être vérifié au regard du texte en vigueur (proposition Digital Omnibus de novembre 2025).",
       findings: [
         { label: "Classe de risque", detail: "Évaluation de la solvabilité de personnes physiques : haut risque.", reference: "AI Act annexe III, 5 b", status: "ecart" },
         { label: "Dérogation art. 6(3)", detail: "Non applicable : le système réalise un profilage de personnes physiques.", reference: "AI Act art. 6(3), dernier alinéa", status: "ecart" },

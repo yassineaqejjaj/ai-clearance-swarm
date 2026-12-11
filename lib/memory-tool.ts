@@ -176,6 +176,23 @@ export class MemoryFs {
     }
   }
 
+  /** True when an ancestor of `path` is an existing file (a path cannot be both file and directory). */
+  private underFile(path: string): boolean {
+    for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+      if (this.files.has(path.slice(0, i))) return true;
+    }
+    return false;
+  }
+
+  /** The organisation and cabinet files are what the browser keeps: they are edited, never moved away. */
+  private isProtected(path: string): boolean {
+    return (
+      path === CABINET_FILE ||
+      path === ORGANISATIONS_DIR ||
+      path.startsWith(`${ORGANISATIONS_DIR}/`)
+    );
+  }
+
   private isDir(path: string): boolean {
     if (this.dirs.has(path)) return true;
     const prefix = `${path}/`;
@@ -274,6 +291,7 @@ export class MemoryFs {
     }
     if (typeof cmd.file_text !== "string") return invalid("file_text (chaîne) est requis.", "create", path);
     if (this.isDir(path) && !this.files.has(path)) return invalid(`${path} est un répertoire.`, "create", path);
+    if (this.underFile(path)) return invalid(`Un parent de ${path} est un fichier.`, "create", path);
     const tooBig = this.fits(path, cmd.file_text);
     if (tooBig) return invalid(tooBig, "create", path);
     const existed = this.files.has(path);
@@ -330,6 +348,9 @@ export class MemoryFs {
     const path = normaliseMemoryPath(cmd.path);
     if (!path) return invalid(`Chemin refusé : il doit rester sous ${MEMORY_ROOT}.`, "delete", String(cmd.path ?? ""));
     if (path === MEMORY_ROOT) return invalid(`Le répertoire ${MEMORY_ROOT} ne peut pas être supprimé.`, "delete", path);
+    if (this.isProtected(path)) {
+      return invalid(`${path} ne peut pas être supprimé : retire ou corrige les puces avec str_replace.`, "delete", path);
+    }
     if (this.files.delete(path)) return ok(`Fichier supprimé : ${path}`, "delete", path, true);
     if (!this.isDir(path)) return invalid(`Le chemin ${path} n'existe pas.`, "delete", path);
     for (const file of [...this.files.keys()]) if (file.startsWith(`${path}/`)) this.files.delete(file);
@@ -344,6 +365,10 @@ export class MemoryFs {
       return invalid(`Chemins refusés : old_path et new_path doivent rester sous ${MEMORY_ROOT}.`, "rename", String(cmd.old_path ?? ""));
     }
     if (this.files.has(to) || this.isDir(to)) return invalid(`La destination ${to} existe déjà.`, "rename", from);
+    if (this.underFile(to)) return invalid(`Un parent de ${to} est un fichier.`, "rename", from);
+    if (this.isProtected(from) || this.isProtected(to)) {
+      return invalid(`${from} ne peut pas être renommé ni remplacé : modifie son contenu avec str_replace.`, "rename", from);
+    }
     const file = this.files.get(from);
     if (file !== undefined) {
       this.files.delete(from);
@@ -414,6 +439,56 @@ export function parseMemoryBullets(content: string): { key: string; fact: string
   return [...out.values()];
 }
 
+/** Source shown for cabinet lessons: never the project or client they were learned on. */
+export const CABINET_SOURCE_LABEL = "Leçon du cabinet (anonymisée)";
+
+/** Words too generic to identify a client on their own (a lesson may say « une banque »). */
+const GENERIC_NAME_WORDS = new Set([
+  "banque", "banques", "groupe", "assurance", "assurances", "assureur", "mutuelle", "societe", "credit",
+  "caisse", "compagnie", "fictive", "fictif", "france", "projet", "conseiller", "copilote", "assistant",
+]);
+
+function plain(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * True when a cabinet lesson would leak client data to other clients: it names the organisation
+ * (a distinctive word of its name), the project, or an internal register identifier (RI-, CIA-, SIA-).
+ */
+export function cabinetFactLeaks(fact: string, context: { organisation: string; project?: string }): boolean {
+  if (/\b(?:RI|CIA|SIA)-\d/i.test(fact)) return true;
+  const words = new Set(plain(fact).split(" "));
+  const text = ` ${plain(fact)} `;
+  const distinctive = plain(context.organisation)
+    .split(" ")
+    .filter((w) => w.length >= 4 && !GENERIC_NAME_WORDS.has(w));
+  if (distinctive.some((w) => words.has(w))) return true;
+  const project = context.project ? plain(context.project) : "";
+  if (project.length >= 4 && text.includes(` ${project} `)) return true;
+  return project
+    .split(" ")
+    .some((w) => w.length >= 6 && !GENERIC_NAME_WORDS.has(w) && words.has(w));
+}
+
+/**
+ * Enforces the anonymisation promise on learned items: cabinet lessons get a neutral source and any
+ * cabinet lesson naming the client, the project or an internal identifier is dropped.
+ */
+export function anonymiseCabinetItems<T extends MemoryItem>(
+  items: readonly T[],
+  context: { organisation: string; project?: string },
+): T[] {
+  return items
+    .filter((m) => m.scope !== "cabinet" || !cabinetFactLeaks(m.fact, context))
+    .map((m) => (m.scope === "cabinet" ? { ...m, source: CABINET_SOURCE_LABEL } : m));
+}
+
 export interface ParseMemoryOptions {
   organisation: string;
   /** Source recorded on new or changed facts (the project analysed in this run). */
@@ -441,7 +516,14 @@ export function memoryItemsFromFs(fs: MemoryFs, options: ParseMemoryOptions): Me
       const before = previous.get(`${scope}:${parsed.key}`);
       const unchanged =
         before && oneLine(before.fact, MEMORY_LIMITS.factChars) === parsed.fact && before.agent === parsed.agent;
-      items.push({ ...parsed, scope, source: unchanged ? before.source : options.source });
+      if (unchanged) {
+        items.push({ ...parsed, scope, source: before.source });
+      } else if (scope === "cabinet") {
+        if (cabinetFactLeaks(parsed.fact, { organisation: options.organisation, project: options.source })) continue;
+        items.push({ ...parsed, scope, source: CABINET_SOURCE_LABEL });
+      } else {
+        items.push({ ...parsed, scope, source: options.source });
+      }
     }
   }
   return items;

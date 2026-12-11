@@ -44,10 +44,16 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { AGENTS, ROSTER, SPECIALISTS, isAgentId, type AgentId } from "../agents.ts";
-import { CUSTOM_CASE_ID, findCase } from "../cases.ts";
+import { CASES, CUSTOM_CASE_ID, findCase } from "../cases.ts";
 import { isDossier, type DeepDive, type Dossier, type RiskClass, type Verdict, type VoteRecord } from "../dossier.ts";
 import { MCP_SERVER_NAME, REGISTRY_TOOLS } from "../mcp/contract.ts";
-import { changedMemoryItems, organisationSlug, parseMemoryBullets } from "../memory-tool.ts";
+import {
+  CABINET_SOURCE_LABEL,
+  anonymiseCabinetItems,
+  changedMemoryItems,
+  organisationSlug,
+  parseMemoryBullets,
+} from "../memory-tool.ts";
 import type {
   AgentStatus,
   Challenge,
@@ -114,10 +120,10 @@ export function organisationMemoryPath(organisation: string): string {
   return `/organisations/${organisationSlug(organisation)}.md`;
 }
 
-/** Number of deep-dive iterations (S10): CLEARANCE_DEEPDIVE_MAX, default 3, clamped to 1..5. */
+/** Number of deep-dive iterations (S10): CLEARANCE_DEEPDIVE_MAX, default 3, clamped to 0..5 (0 disables them, as in the direct engine). */
 export function deepDiveMax(): number {
   const n = Number(process.env.CLEARANCE_DEEPDIVE_MAX ?? 3);
-  return Number.isFinite(n) ? Math.min(5, Math.max(1, Math.floor(n))) : 3;
+  return Number.isFinite(n) ? Math.min(5, Math.max(0, Math.floor(n))) : 3;
 }
 
 /** Hard cost cap of a run in USD (CLEARANCE_MAX_COST_USD, default 10, clamped to 1..500). */
@@ -144,6 +150,8 @@ const METRICS_INTERVAL_MS = 1_500;
 const MAX_CHALLENGES = 4;
 const MAX_LEARNED_ITEMS = 10;
 const MEMORY_OP_TIMEOUT_MS = 15_000;
+/** Bound on the facts kept per store file when merging shared state. */
+const MAX_STORE_ITEMS = 60;
 const REVISION_SEPARATOR = "\n\n---\n**Révision après contre-expertise**\n";
 const deepDiveSeparator = (n: number) => `\n\n---\n**Approfondissement ${n}**\n`;
 /** Tools the agents may use when the server asks us: read-only access to their skill files. */
@@ -269,7 +277,7 @@ export type CoordinatorMarker =
   | { kind: "deepdive"; iteration: number; agent: AgentId | null; question: string }
   | { kind: "finding"; iteration: number; stop: boolean; finding: string };
 
-const MARKER_LINE = /^\s*(?:[-*>]\s*)?(?:\*\*|`)?\s*([A-Z_]+)\s*\|(.*)$/;
+const MARKER_LINE = /^\s*(?:[-*>]\s*)?(?:\*\*|`)?\s*([A-Z_]+)\s*(?:\*\*|`)?\s*\|(.*)$/;
 
 /** Splits a marker line into its prefix and trimmed fields (trailing markdown emphasis removed). */
 function markerFields(line: string): { name: string; fields: string[] } | null {
@@ -300,7 +308,7 @@ export function parseCoordinatorMarkers(text: string): CoordinatorMarker[] {
         break;
       case MARKERS.voteQuestion: {
         const q = rest(fields, 0);
-        const none = !q || /^(aucune?|null|none|neant|-)(\b|$)/i.test(stripAccents(q).trim());
+        const none = !q || /^(aucune?|null|none|neant|-)\s*\.?$/i.test(stripAccents(q).replace(/[*`]/g, "").trim());
         out.push({ kind: "vote_question", question: none ? null : truncate(q, 400) });
         break;
       }
@@ -386,7 +394,7 @@ function hasMarker(text: string, name: string): boolean {
 // ---------------------------------------------------------------------------------------------
 
 const HIDDEN_LINE =
-  /^\s*(?:[-*>]\s*)?(?:\*\*|`)?\s*(VERDICT_PROVISOIRE\s*:|VERDICT\s*:|(?:CHALLENGE|ESCALADE|VOTE_QUESTION|VOTE_DECISION|POSTURE|BULLETIN|APPROFONDISSEMENT|CONSTAT)\s*\|)/;
+  /^\s*(?:[-*>]\s*)?(?:\*\*|`)?\s*(VERDICT_PROVISOIRE\s*(?:\*\*|`)?\s*:|VERDICT\s*(?:\*\*|`)?\s*:|(?:CHALLENGE|ESCALADE|VOTE_QUESTION|VOTE_DECISION|POSTURE|BULLETIN|APPROFONDISSEMENT|CONSTAT)\s*(?:\*\*|`)?\s*\|)/;
 const MARKER_PREFIXES = [
   "VERDICT_PROVISOIRE:",
   "VERDICT:",
@@ -407,7 +415,8 @@ function couldBecomeMarker(partialLine: string): boolean {
     .replace(/^[-*>]\s*/, "")
     .replace(/^(\*\*|`)\s*/, "");
   if (!t) return false;
-  return HIDDEN_LINE.test(partialLine) || MARKER_PREFIXES.some((m) => m.startsWith(t.replace(/\s+/g, "")));
+  // Emphasis may wrap the marker name (« **VOTE_QUESTION**| »): ignore it when matching a prefix.
+  return HIDDEN_LINE.test(partialLine) || MARKER_PREFIXES.some((m) => m.startsWith(t.replace(/[\s*`]+/g, "")));
 }
 
 /** Removes complete <dossier>/<memory> blocks and cuts at an unclosed one (or a tag still being written). */
@@ -599,7 +608,8 @@ export function parseMemoryBlock(text: string, source: string): MemoryItem[] {
     const key = truncate(x.key.replace(/[[\]]/g, ""), 100);
     const fact = truncate(x.fact, 400);
     if (!key || !fact) continue;
-    out.push({ key, fact, agent: x.agent, source, scope: scopeOf(x.scope) });
+    const scope = scopeOf(x.scope);
+    out.push({ key, fact, agent: x.agent, source: scope === "cabinet" ? CABINET_SOURCE_LABEL : source, scope });
   }
   return out;
 }
@@ -674,7 +684,7 @@ export function effectiveOptions(options: RunOptions | undefined, maxIterations 
   return {
     firmVoice: options?.firmVoice !== false,
     vote: options?.vote !== false,
-    deepDive: options?.deepDive !== false,
+    deepDive: options?.deepDive !== false && maxIterations > 0,
     escalation: options?.escalation !== false,
     deepDiveMax: maxIterations,
   };
@@ -687,6 +697,8 @@ export interface MemoryMount {
   storeName: string;
   /** Path of the facts file inside the store. */
   path: string;
+  /** Items the facts file held once seeded (baseline for what the run learns). */
+  seeded?: readonly MemoryItem[];
 }
 
 export interface KickoffContext {
@@ -702,7 +714,9 @@ export interface KickoffContext {
 export function kickoffMessage(k: KickoffContext): string {
   const today =
     k.today ?? new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "Europe/Paris" }).format(new Date());
-  const line = (m: MemoryItem) => `- [${m.key}] (${m.agent}) ${m.fact} — appris sur « ${m.source} »`;
+  // Cabinet lessons are anonymised: never tell another client which project they were learned on.
+  const line = (m: MemoryItem) =>
+    m.scope === "cabinet" ? `- [${m.key}] (${m.agent}) ${m.fact}` : `- [${m.key}] (${m.agent}) ${m.fact} — appris sur « ${m.source} »`;
   const org = k.memory.filter((m) => (m.scope ?? "organisation") === "organisation");
   const cabinet = k.memory.filter((m) => m.scope === "cabinet");
   const o = k.options;
@@ -826,7 +840,8 @@ function toolPath(input: Record<string, unknown> | undefined): string {
 /** Normalised absolute path under the memory mount, or null (rejects "..", control characters). */
 export function memoryMountPath(raw: string): string | null {
   // eslint-disable-next-line no-control-regex
-  if (!raw || raw.length > 300 || /[\u0000-\u001f\\]/.test(raw)) return null;
+  // Relative paths resolve from the container's working directory, not the mount: refuse them.
+  if (!raw || !raw.startsWith("/") || raw.length > 300 || /[\u0000-\u001f\\]/.test(raw)) return null;
   const parts: string[] = [];
   for (const part of raw.split("/")) {
     if (part === "" || part === ".") continue;
@@ -1438,7 +1453,10 @@ export class ManagedRunMapper {
     for (const item of parseMemoryBlock(this.primaryLive.committedText, source)) {
       merged.set(`${item.scope ?? "organisation"}:${item.key}`, item);
     }
-    const changed = changedMemoryItems([...merged.values()], this.config.memory).map((m) => ({ ...m, source }));
+    const changed = anonymiseCabinetItems(
+      changedMemoryItems([...merged.values()], this.config.memory).map((m) => ({ ...m, source })),
+      { organisation: this.kase.organisation, project: source },
+    );
     // Keep both scopes represented when the model is prolific.
     const cabinet = changed.filter((m) => m.scope === "cabinet").slice(0, 4);
     const org = changed.filter((m) => m.scope !== "cabinet").slice(0, MAX_LEARNED_ITEMS - cabinet.length);
@@ -2009,36 +2027,86 @@ async function findOrCreateStore(
   return lookup;
 }
 
-/** Writes `content` at `path` in the store: updates the existing memory, else creates it. */
-async function upsertMemoryFile(
+/** Existing memory at `path` (full view), or null. */
+async function findMemory(
   client: Anthropic,
   storeId: string,
   path: string,
-  content: string,
   signal: AbortSignal,
-): Promise<void> {
-  const dir = path.slice(0, path.lastIndexOf("/") + 1) || "/";
-  for await (const item of client.beta.memoryStores.memories.list(storeId, { path_prefix: dir, view: "basic" }, { signal })) {
-    if (item.type === "memory" && item.path === path) {
-      await client.beta.memoryStores.memories.update(item.id, { memory_store_id: storeId, content }, { signal });
-      return;
-    }
-  }
-  await client.beta.memoryStores.memories.create(storeId, { path, content }, { signal });
-}
-
-async function readMemoryFile(client: Anthropic, storeId: string, path: string, signal: AbortSignal): Promise<string | null> {
+): Promise<{ id: string; content: string; sha: string } | null> {
   const dir = path.slice(0, path.lastIndexOf("/") + 1) || "/";
   for await (const item of client.beta.memoryStores.memories.list(storeId, { path_prefix: dir, view: "full" }, { signal })) {
-    if (item.type === "memory" && item.path === path) return item.content ?? "";
+    if (item.type === "memory" && item.path === path) {
+      return { id: item.id, content: item.content ?? "", sha: item.content_sha256 };
+    }
   }
   return null;
 }
 
+function isConflict(error: unknown): boolean {
+  return error instanceof Anthropic.APIError && error.status === 409;
+}
+
+const SEED_ATTEMPTS = 4;
+
 /**
- * Resolves both stores and seeds them from the browser's memory (the browser stays the source of truth,
- * as in the direct engine: clearing it in the UI clears what the agents see). Never throws: on any
- * failure the run goes on without that store, and the <memory> block still carries what is learned.
+ * Seeds the facts file of one scope without clobbering concurrent runs: the stores are shared by
+ * every run, so the browser's items are MERGED into what the store holds (browser wins per key) and
+ * written with a content_sha256 precondition; on a 409 (concurrent create or update) we re-read and
+ * retry. Returns the items the file holds once seeded (the baseline for what this run learns).
+ */
+export async function seedMemoryFile(
+  client: Anthropic,
+  storeId: string,
+  path: string,
+  scope: MemoryScope,
+  browser: readonly MemoryItem[],
+  organisation: string,
+  signal: AbortSignal,
+): Promise<MemoryItem[]> {
+  const mine = browser.filter((m) => (m.scope ?? "organisation") === scope);
+  for (let attempt = 1; ; attempt++) {
+    const existing = await findMemory(client, storeId, path, signal);
+    const merged = new Map<string, MemoryItem>();
+    if (existing) {
+      for (const item of memoryItemsFromFile(existing.content, scope, "", browser)) merged.set(item.key, item);
+    }
+    for (const item of mine) merged.set(item.key, { ...item, scope });
+    const items = [...merged.values()].slice(-MAX_STORE_ITEMS);
+    const content = renderMemoryFile(items, scope, organisation);
+    try {
+      if (!existing) {
+        await client.beta.memoryStores.memories.create(storeId, { path, content }, { signal });
+      } else if (existing.content !== content) {
+        await client.beta.memoryStores.memories.update(
+          existing.id,
+          { memory_store_id: storeId, content, precondition: { type: "content_sha256", content_sha256: existing.sha } },
+          { signal },
+        );
+      }
+      return items;
+    } catch (error) {
+      if (!isConflict(error) || attempt >= SEED_ATTEMPTS || signal.aborted) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+    }
+  }
+}
+
+async function readMemoryFile(client: Anthropic, storeId: string, path: string, signal: AbortSignal): Promise<string | null> {
+  return (await findMemory(client, storeId, path, signal))?.content ?? null;
+}
+
+/** Organisation stores are created only for known organisations (demo cases or MANAGED_MEMORY_STORES). */
+function organisationStoreAllowed(organisation: string, config: StoreConfig): boolean {
+  const slug = organisationSlug(organisation);
+  if (config.organisations?.[slug] || config.organisations?.[organisation]) return true;
+  return CASES.some((c) => organisationSlug(c.organisation) === slug);
+}
+
+/**
+ * Resolves both stores and seeds them from the browser's memory, merged into what the shared store
+ * already holds (see seedMemoryFile). Never throws: on any failure the run goes on without that store,
+ * and the <memory> block still carries what is learned.
  */
 async function prepareMemoryMounts(
   client: Anthropic,
@@ -2051,27 +2119,32 @@ async function prepareMemoryMounts(
   const config = storeConfigFromEnv();
   const opSignal = AbortSignal.any([signal, AbortSignal.timeout(MEMORY_OP_TIMEOUT_MS)]);
   const slug = organisationSlug(kase.organisation);
-  const wanted: { scope: MemoryScope; name: string; description: string; configured?: string; path: string }[] = [
-    {
+  const wanted: { scope: MemoryScope; name: string; description: string; configured?: string; path: string }[] = [];
+  if (organisationStoreAllowed(kase.organisation, config)) {
+    wanted.push({
       scope: "organisation",
       name: organisationStoreName(kase.organisation),
       description: `AI Clearance — faits durables sur l'organisation « ${truncate(kase.organisation, 120)} » (contrats, hébergement, registres, gouvernance), réutilisés sur ses prochains projets. Données fictives.`,
       configured: config.organisations?.[slug] ?? config.organisations?.[kase.organisation],
       path: organisationMemoryPath(kase.organisation),
-    },
-    {
-      scope: "cabinet",
-      name: CABINET_STORE_NAME,
-      description: CABINET_STORE_DESCRIPTION,
-      configured: config.cabinet,
-      path: CABINET_MEMORY_PATH,
-    },
-  ];
+    });
+  } else {
+    warn(
+      `Pas de magasin de mémoire pour « ${truncate(kase.organisation, 60)} » (organisation non déclarée dans MANAGED_MEMORY_STORES) : les faits appris passent par le bloc <memory>.`,
+    );
+  }
+  wanted.push({
+    scope: "cabinet",
+    name: CABINET_STORE_NAME,
+    description: CABINET_STORE_DESCRIPTION,
+    configured: config.cabinet,
+    path: CABINET_MEMORY_PATH,
+  });
   const settled = await Promise.allSettled(
     wanted.map(async (w): Promise<MemoryMount> => {
       const storeId = await findOrCreateStore(client, w.name, w.description, w.configured, opSignal);
-      await upsertMemoryFile(client, storeId, w.path, renderMemoryFile(memory, w.scope, kase.organisation), opSignal);
-      return { scope: w.scope, storeId, storeName: w.name, path: w.path };
+      const seeded = await seedMemoryFile(client, storeId, w.path, w.scope, memory, kase.organisation, opSignal);
+      return { scope: w.scope, storeId, storeName: w.name, path: w.path, seeded };
     }),
   );
   const mounts: MemoryMount[] = [];
@@ -2082,6 +2155,7 @@ async function prepareMemoryMounts(
   return mounts;
 }
 
+/** Items of the stores that changed during this run (compared with what each store held once seeded). */
 async function readBackMemory(
   client: Anthropic,
   mounts: readonly MemoryMount[],
@@ -2094,7 +2168,12 @@ async function readBackMemory(
   const results = await Promise.allSettled(
     mounts.map(async (m) => {
       const content = await readMemoryFile(client, m.storeId, m.path, signal);
-      return content === null ? [] : memoryItemsFromFile(content, m.scope, kase.title, previous);
+      if (content === null) return [];
+      const items = memoryItemsFromFile(content, m.scope, kase.title, previous);
+      // Facts that were already in the shared store when this run started (other runs, other
+      // browsers) are not something this run learned.
+      const baseline = changedMemoryItems(items, m.seeded ?? []);
+      return baseline;
     }),
   );
   const items: MemoryItem[] = [];

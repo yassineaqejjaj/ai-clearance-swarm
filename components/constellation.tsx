@@ -22,6 +22,7 @@ import { stripMarkdown } from "@/lib/markdown";
 import type { AgentState, HandoffEntry, NotifyEntry, RunState } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AGENT_ICON, AgentDot, StatusPill, STATUS_LABEL, tint } from "./ui";
+import { frTypo } from "@/lib/typo";
 
 export { AGENT_ICON };
 
@@ -302,15 +303,23 @@ export function Constellation({
             {[...edges.entries()].map(([key, d]) => {
               const hot = activeByEdge.get(key);
               const escalationEdge = key === pairKey("aiact", "senior");
-              const color = hot ? kindColor(hot.kind, hot.to) : escalationEdge ? tint(AGENTS.senior.color, 0.7) : "#E2E0E0";
-              const dashed = hot?.kind === "challenge" || hot?.kind === "escalation" || escalationEdge;
+              // While the senior partner works, the escalation edge is a solid Red Poppy line.
+              const seniorLive = escalationEdge && (run.agents.senior?.status === "working" || run.agents.senior?.status === "revising");
+              const color = seniorLive
+                ? "#F8485E"
+                : hot
+                  ? kindColor(hot.kind, hot.to)
+                  : escalationEdge
+                    ? tint(AGENTS.senior.color, 0.7)
+                    : "#E2E0E0";
+              const dashed = !seniorLive && (hot?.kind === "challenge" || hot?.kind === "escalation" || escalationEdge);
               return (
                 <path
                   key={key}
                   d={d}
                   fill="none"
                   stroke={color}
-                  strokeWidth={hot ? 2.5 : 1.5}
+                  strokeWidth={hot || seniorLive ? 2.5 : 1.5}
                   strokeDasharray={dashed ? "7 5" : undefined}
                   strokeLinecap="round"
                   data-testid={escalationEdge ? "escalation-edge" : undefined}
@@ -350,7 +359,7 @@ export function Constellation({
                         {KIND_LABEL[h.kind]} · {AGENTS[h.from].monogram} → {AGENTS[h.to].monogram}
                       </span>
                     </span>
-                    <span className="block truncate text-[12px] leading-snug text-ink">{h.label}</span>
+                    <span className="block truncate text-[12px] leading-snug text-ink">{frTypo(h.label)}</span>
                   </div>
                 );
               })
@@ -393,6 +402,8 @@ export function Constellation({
             ) : null}
           </Slot>
 
+          {run.escalations.length ? <EscalationStrip key={run.escalations.length} entry={run.escalations.at(-1)!} /> : null}
+
           {messengerOn ? (
             <Slot box={geometry.boxes.messenger}>
               <MessengerCard agent={run.agents.messenger} notifications={run.notifications} onOpen={onOpenChannel} />
@@ -400,6 +411,31 @@ export function Constellation({
           ) : null}
         </>
       )}
+    </div>
+  );
+}
+
+const ESCALATION_STRIP_MS = 5_000;
+
+/** S8 — a 5 s strip announcing the escalation, readable from the back of the room. */
+function EscalationStrip({ entry }: { entry: { from: AgentId; to: AgentId; reason: string } }) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(false), ESCALATION_STRIP_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  const to = entry.to === "senior" ? "Associé·e senior" : AGENTS[entry.to].name;
+  return (
+    <div
+      data-testid="escalation-strip"
+      role="status"
+      className="pointer-events-none absolute top-2 left-1/2 z-20 w-[min(640px,92%)] -translate-x-1/2 animate-pop rounded-[8px] bg-mist px-5 py-3"
+    >
+      <p className="text-[11px] font-medium tracking-[0.14em] text-poppy uppercase">Escalade</p>
+      <p className="mt-0.5 text-[20px] leading-tight font-medium text-ink 2xl:text-[24px]">
+        {frTypo(`${AGENTS[entry.from].name} → ${to} : qualification confiée pour avis`)}
+      </p>
     </div>
   );
 }
@@ -449,7 +485,7 @@ function Pulse({ path, color }: { path: string; color: string }) {
 // ---------------------------------------------------------------------------------------------
 
 function excerptOf(text: string): string {
-  const flat = stripMarkdown(text).replace(/\s+/g, " ").trim();
+  const flat = frTypo(stripMarkdown(text).replace(/\s+/g, " ").trim());
   if (flat.length <= EXCERPT_CHARS) return flat;
   const cut = flat.slice(-EXCERPT_CHARS);
   const space = cut.indexOf(" ");
@@ -503,7 +539,7 @@ const AgentCard = memo(function AgentCard({
   const contesting = contestOpen > 0;
   const statusLabel =
     agent.id === "coordinator" && agent.status === "waiting"
-      ? "Attend les rapports"
+      ? agent.note || "Attend les rapports"
       : contesting
         ? `Conteste ${contestOpen} conclusion${contestOpen > 1 ? "s" : ""}`
         : contestTotal > 0
@@ -529,7 +565,9 @@ const AgentCard = memo(function AgentCard({
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <AgentDot agent={agent.id} size={7} />
-            <span className="line-clamp-2 text-[13px] leading-tight font-medium text-ink">{profile.name}</span>
+            <span className="line-clamp-2 text-[13px] leading-tight font-medium text-ink">
+              {narrow && agent.id === "senior" ? "Associé·e senior" : profile.name}
+            </span>
           </span>
           {narrow ? null : <span className="block truncate text-[11px] leading-tight font-light text-ink">{profile.role}</span>}
         </span>
@@ -567,7 +605,7 @@ const AgentCard = memo(function AgentCard({
         <span
           key={agent.mcpCalls}
           aria-hidden="true"
-          className="mcp-ping pointer-events-none absolute -top-2.5 right-2 inline-flex h-5 items-center rounded-full bg-poppy px-2 text-[10px] font-medium tracking-wide text-white"
+          className="mcp-ping pointer-events-none absolute right-2 -bottom-2.5 z-10 inline-flex h-5 items-center rounded-full bg-poppy px-2 text-[10px] font-medium tracking-wide text-white"
         >
           Registre IA · MCP
         </span>
@@ -636,7 +674,7 @@ const MessengerCard = memo(function MessengerCard({
       <span className="live-excerpt mt-2 min-h-0 flex-1 text-[12.5px] leading-[1.4] text-ink">
         {last ? (
           <span key={last.id} className="block animate-fade">
-            {last.text}
+            {frTypo(last.text)}
           </span>
         ) : (
           <span className="block font-light text-ink-soft italic">{IDLE_HINT.messenger}</span>

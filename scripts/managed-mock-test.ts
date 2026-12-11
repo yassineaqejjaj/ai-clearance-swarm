@@ -26,6 +26,7 @@ import {
   renderMemoryFile,
   memoryItemsFromFile,
   resolveCase,
+  seedMemoryFile,
   type ManagedPrimaryEvent,
   type ManagedThreadEvent,
   type MapperAction,
@@ -328,6 +329,12 @@ await test("pure helpers: markers, ballots, budget, paths, memory files", () => 
   assert.equal(memoryMountPath("/mnt/memory/s/a.md"), "/mnt/memory/s/a.md");
   assert.equal(memoryMountPath("/mnt/memory/../etc/a.md"), null);
   assert.equal(memoryMountPath("/mnt/memoryx/a.md"), null);
+  assert.equal(memoryMountPath("mnt/memory/s/a.md"), null, "relative paths resolve outside the mount");
+  // Markers wrapped in markdown emphasis; a real question starting with « Aucun » is a question.
+  assert.equal(parseCoordinatorMarkers("**VOTE_QUESTION**|Faut-il un pilote ?")[0]?.kind, "vote_question");
+  assert.equal(parseBallots("**BULLETIN**|prudent|NON|art. 26").length, 1);
+  const aucun = parseCoordinatorMarkers("VOTE_QUESTION|Aucun pilote ne peut-il être lancé avant la levée des écarts ?")[0];
+  assert.ok(aucun?.kind === "vote_question" && aucun.question !== null);
   const file = renderMemoryFile(SEED, "cabinet", ORG);
   assert.match(file, /^- \[rgpd\.art22-score-suivi\] Quand .* \(privacy\)$/m);
   assert.doesNotMatch(file, /hebergement/);
@@ -475,7 +482,8 @@ await test("full run: fan-out, MCP, escalation, audit, vote, voice, deep dive, m
       ["gouvernance.comite-ia", "organisation"],
     ],
   );
-  assert.ok(learned.every((m) => m.source === "CreditSense"));
+  // Organisation facts keep the project as source; cabinet lessons are anonymised (neutral source).
+  assert.ok(learned.every((m) => m.source === (m.scope === "cabinet" ? "Leçon du cabinet (anonymisée)" : "CreditSense")));
 
   // Closing: senior joins the final "done" statuses, metrics then run.completed.
   const done = new Set(run.of("agent.status").filter((s) => s.status === "done").map((s) => s.agent));
@@ -597,6 +605,40 @@ await test("plan flush timer when fewer than four specialists are briefed", asyn
   assert.equal(run.of("coordinator.plan").length, 1);
   assert.deepEqual(run.of("coordinator.plan")[0].briefs.map((b) => b.agent), ["aiact"]);
   run.mapper.dispose();
+});
+
+await test("shared memory stores: seeding merges into the store and retries on 409", async () => {
+  const Anthropic = (await import("@anthropic-ai/sdk")).default;
+  const conflict = () => new Anthropic.APIError(409, { type: "error", error: { type: "memory_precondition_failed_error" } }, "conflict", new Headers());
+  // Store already written by another run (key "other.run"); the first update loses a race (409).
+  let stored = { id: "mem_1", path: "/cabinet.md", content: renderMemoryFile([{ key: "other.run", fact: "Fait d'un autre run.", agent: "privacy", source: "x", scope: "cabinet" }], "cabinet", "Org"), content_sha256: "sha0" };
+  let updates = 0;
+  const fake = {
+    beta: {
+      memoryStores: {
+        memories: {
+          async *list() {
+            yield { type: "memory", ...stored };
+          },
+          async create() {
+            throw new Error("create must not be called when the file exists");
+          },
+          async update(_id: string, body: { content: string; precondition?: { content_sha256: string } }) {
+            updates += 1;
+            if (updates === 1) throw conflict();
+            assert.equal(body.precondition?.content_sha256, stored.content_sha256);
+            stored = { ...stored, content: body.content, content_sha256: `sha${updates}` };
+            return stored;
+          },
+        },
+      },
+    },
+  };
+  const mine = [{ key: "mine.lesson", fact: "Leçon du navigateur.", agent: "aiact", source: "y", scope: "cabinet" }] as never;
+  const seeded = await seedMemoryFile(fake as never, "memstore_1", "/cabinet.md", "cabinet", mine, "Org", new AbortController().signal);
+  assert.equal(updates, 2, "retried after the 409");
+  assert.deepEqual(seeded.map((m) => m.key).sort(), ["mine.lesson", "other.run"], "the other run's fact is kept");
+  assert.ok(stored.content.includes("[other.run]") && stored.content.includes("[mine.lesson]"));
 });
 
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);

@@ -24,7 +24,8 @@ export function Toasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id:
       aria-relevant="additions"
       className="pointer-events-none fixed right-6 bottom-[72px] z-[80] flex w-[min(400px,calc(100vw-48px))] flex-col-reverse gap-2"
     >
-      {toasts.map((toast) => {
+      {/* At most two at a time: the newest ones (the rest expire on their own timers). */}
+      {toasts.slice(-2).map((toast) => {
         const tone = TONE[toast.tone];
         return (
           <div

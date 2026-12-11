@@ -74,7 +74,7 @@ L'Auditeur·rice conteste (t ≈ 40 s), les cartes visées passent en « contest
 
 t ≈ 49 s : la jauge bascule.
 
-> « **Risque limité → HAUT RISQUE**, Annexe III point 5 b. L'erreur qui coûte cher en production, attrapée par
+> « **Risque limité → HAUT RISQUE**, Annexe III point 5(b). L'erreur qui coûte cher en production, attrapée par
 > l'équipe elle-même. »
 
 Pause d'une seconde sur la jauge.
@@ -92,7 +92,7 @@ La carte de vote s'ouvre (t ≈ 57 s) : « Faut-il autoriser un pilote restreint
 conseiller) avant la levée des écarts bloquants ? »
 
 > « Reste un vrai arbitrage. Trois copies de la juriste votent : **prudente — non**, **équilibrée — nuance**,
-> **offensive — oui**. Décision : **pilote en mode fantôme uniquement**, sans effet sur les clients. Elle devient une
+> **offensive — oui**. Décision : **pilote en mode fantôme uniquement**, sans effet sur la décision d'aucun client. Elle devient une
 > condition du dossier. »
 
 ### 1:35 — Le dossier, le Word et le deck (30 s)
@@ -119,7 +119,7 @@ La finale affiche « … · 2 leçons pour le cabinet » (coup d'œil). Cliquer 
 Conseiller ; l'événement « mémoire rappelée » apparaît, onglet **Mémoire** à gauche.
 
 > « Deuxième projet de la même banque. L'équipe **se souvient** : fournisseur LLM déjà au registre DORA, avenant
-> région UE en cours, modèle d'AIPD établi. Et les **leçons du cabinet**, anonymisées, servent à tous nos clients. »
+> région UE en cours, AIPD de CreditSense engagée avec le DPO. Et les **leçons du cabinet**, anonymisées, servent à tous nos clients. »
 
 t ≈ 34 s : verdict **GO**, risque minimal.
 
@@ -217,7 +217,7 @@ bornée en nombre d'itérations (`CLEARANCE_DEEPDIVE_MAX`, 3 par défaut) ; et l
 **8. La mémoire « cabinet » ne fait-elle pas fuiter les données d'un client vers un autre ?**
 C'est le point à verrouiller. Deux portées séparées : les faits **organisation** ne servent qu'à ce client ; les
 leçons **cabinet** sont réutilisées partout et doivent donc être **anonymisées** — une règle de raisonnement (« score
-suivi à plus de 90 % → instruire l'art. 22 »), jamais un nom, un chiffre ou un contrat. Dans la démo, la mémoire vit
+suivi à plus de 90 % → instruire l'art. 22 »), jamais un nom, un chiffre propre au client ni un contrat (un seuil générique est admis). Dans la démo, la mémoire vit
 dans le navigateur et chaque portée se réinitialise séparément. En production : stockage serveur chiffré et
 cloisonné par client, revue humaine avant qu'une leçon devienne « cabinet », traçabilité de son origine.
 

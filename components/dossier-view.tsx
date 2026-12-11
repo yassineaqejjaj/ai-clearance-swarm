@@ -31,6 +31,7 @@ import {
   tint,
 } from "./ui";
 import { PositionChip, STANCE_LABEL } from "./vote-card";
+import { frTypo } from "@/lib/typo";
 
 const VERDICT_ICON: Record<Dossier["verdict"], BrandIconName> = {
   GO: "statusOnTrack",
@@ -81,7 +82,7 @@ export function DossierView({
   const reworks = dossier.sections.filter((_, i) => signOff[i]?.state === "rework").length;
   const gaps = [...dossier.gaps].sort((a, b) => (SEVERITY_RANK[a.severity] ?? 3) - (SEVERITY_RANK[b.severity] ?? 3));
   const color = VERDICT_COLOR[dossier.verdict] ?? "#9B9B98";
-  const onDone = (name: string) => notify({ tone: "success", title: "Fichier téléchargé", body: name });
+  const onDone = (name: string) => notify({ tone: "success", title: "Fichier téléchargé", body: name, durationMs: 3000 });
   const onError = (message: string) => notify({ tone: "alert", title: "Téléchargement impossible", body: message });
   const meaning = dossier.whatThisMeansForYou ?? [];
   const deepDives = dossier.deepDives ?? [];
@@ -196,7 +197,7 @@ export function DossierView({
         {/* Vote (S9) */}
         {dossier.vote ? (
           <BandCard label="Arbitrage contesté : vote à trois voix" icon="governance" testId="dossier-vote">
-            <p className="text-[18px] leading-snug font-light text-ink">{dossier.vote.question}</p>
+            <p className="text-[18px] leading-snug font-light text-ink">{frTypo(dossier.vote.question)}</p>
             <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
               {dossier.vote.ballots.map((b, i) => (
                 <li key={i} className="rounded-[8px] bg-mist px-4 py-3.5">
@@ -204,13 +205,13 @@ export function DossierView({
                     <span className="text-[15px] font-medium text-ink">{STANCE_LABEL[b.stance] ?? b.stance}</span>
                     <PositionChip position={b.position} />
                   </p>
-                  <p className="mt-2 text-[13.5px] leading-relaxed text-ink">{b.rationale}</p>
+                  <p className="mt-2 text-[13.5px] leading-relaxed text-ink">{frTypo(b.rationale)}</p>
                 </li>
               ))}
             </ul>
             <p className="mt-4 rounded-[8px] bg-poppy-lighter px-4 py-3 text-[15px] text-ink">
-              <span className="font-medium">Décision : {dossier.vote.decision}.</span>{" "}
-              <span className="font-light">{dossier.vote.rationale}</span>
+              <span className="font-medium">Décision : {frTypo(dossier.vote.decision)}.</span>{" "}
+              <span className="font-light">{frTypo(dossier.vote.rationale)}</span>
             </p>
           </BandCard>
         ) : null}
@@ -411,7 +412,7 @@ function SectionCard({
                 {section.findings.map((f, i) => (
                   <tr key={i} className="border-b border-mist align-top">
                     <td className="px-3 py-3">
-                      <p className="font-medium text-ink">{f.label}</p>
+                      <p className="font-medium text-ink">{frTypo(f.label)}</p>
                       <p className="mt-0.5 font-light text-ink">{f.detail}</p>
                     </td>
                     <td className="w-[22%] px-3 py-3 font-light text-ink">{f.reference}</td>

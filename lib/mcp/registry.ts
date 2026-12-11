@@ -72,7 +72,8 @@ interface OrganisationData {
 
 const BANQUE_HEXAGONE: OrganisationData = {
   displayName: "Banque Hexagone (fictive)",
-  aliases: ["hexagone"],
+  /** Every word of the alias must be present (exact, no typo tolerance): no cross-client leak. */
+  aliases: ["banque hexagone"],
   inventory: [
     {
       id: "SIA-01",
@@ -301,7 +302,7 @@ const CABINET_PRECEDENTS: CabinetPrecedent[] = [
     project: "Seuil de refus automatique appliqué au score d'un bureau de crédit externe",
     qualification: "Haut risque, annexe III 5(b) ; établissement déployeur (fournisseur = bureau externe).",
     outcome: "NO-GO initial, puis GO sous conditions après revue humaine de tous les refus.",
-    lesson: "Situation proche de l'affaire SCHUFA (CJUE C-634/21) : le score tiers déterminant tombe sous l'art. 22 RGPD.",
+    lesson: "Le refus automatique par seuil est une décision fondée exclusivement sur un traitement automatisé (RGPD art. 22(1)) ; selon CJUE C-634/21 SCHUFA (7 déc. 2023), l'établissement du score par le bureau peut lui-même en constituer une lorsque le prêteur s'y fonde de manière déterminante.",
     keywords: "credit score scoring bureau externe refus automatique seuil schufa article 22 solvabilite pret particuliers",
   },
   {
@@ -310,7 +311,7 @@ const CABINET_PRECEDENTS: CabinetPrecedent[] = [
     year: "2026",
     project: "Score de crédit interne « indicatif », suivi par les conseillers à 92 %",
     qualification: "Haut risque, annexe III 5(b) ; dérogation art. 6(3) écartée (profilage) ; banque fournisseur et déployeur.",
-    outcome: "GO sous conditions ; pilote limité à une agence autorisé uniquement après AIPD validée par le DPO.",
+    outcome: "GO sous conditions ; pilote en mode fantôme dans une agence après AIPD (avis du DPO) et FRIA ; tout pilote avec effet sur les clients attend l'évaluation de conformité ou un plan d'essai en conditions réelles (AI Act art. 60, à vérifier).",
     lesson: "Quand les conseillers suivent un score à plus de 90 %, instruire l'art. 22 RGPD et l'art. 14 AI Act.",
     keywords: "credit score scoring interne indicatif conseiller suivi pilote solvabilite pret consommation particuliers article 22 profilage automatisation",
   },
@@ -438,7 +439,8 @@ function rank<T>(items: T[], query: string, text: (item: T) => string, limit: nu
 function findOrganisation(name: string): OrganisationData | null {
   const n = normalise(name);
   if (!n) return null;
-  return ORGANISATIONS.find((o) => o.aliases.some((a) => n.split(" ").some((w) => w === a || withinOneEdit(w, a)))) ?? null;
+  const words = new Set(n.split(" "));
+  return ORGANISATIONS.find((o) => o.aliases.some((a) => a.split(" ").every((w) => words.has(w)))) ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -504,7 +506,7 @@ function fail(text: string, summary: string): RegistryToolResult {
 }
 
 function unknownOrganisation(org: string): string {
-  return `Organisation « ${org} » absente du registre : aucune donnée interne disponible. Organisations connues : ${ORGANISATIONS.map((o) => o.displayName).join(", ")}.`;
+  return `Organisation « ${org} » absente du registre : aucune donnée interne disponible.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -616,7 +618,7 @@ export function validateRegistryInput(name: RegistryToolName, input: unknown): s
   if (!input || typeof input !== "object" || Array.isArray(input)) return "Les arguments doivent être un objet JSON.";
   const record = input as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (!(key in def.input_schema.properties)) return `Argument non prévu : « ${key.slice(0, 40)} ».`;
+    if (!Object.hasOwn(def.input_schema.properties, key)) return `Argument non prévu : « ${key.slice(0, 40)} ».`;
   }
   for (const key of def.input_schema.required) {
     if (!(key in record)) return `Argument obligatoire manquant : « ${key} ».`;

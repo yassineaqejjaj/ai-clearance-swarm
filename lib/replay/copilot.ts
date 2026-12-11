@@ -81,13 +81,13 @@ const BRIEFS = {
 const AIACT_TEXT = `**Conclusion :** Risque minimal : le Copilote n'entre dans aucun cas de l'Annexe III ; assemblé en interne, il a la banque pour fournisseur et déployeur ; la maîtrise de l'IA est le principal chantier.
 - Recherche documentaire, résumés et brouillons sont hors Annexe III ; la fiche exclut explicitement crédit, tarification et évaluation des clients (AI Act art. 6(2) ; annexe III, pt 5(b)).
 - Aucune pratique interdite identifiée (AI Act art. 5).
-- Système assemblé en interne (Direction Data & IA + intégrateur) sur un modèle GPAI tiers et mis en service pour son propre usage : la banque en est fournisseur (fournisseur en aval, AI Act art. 3(3), 3(11) et 3(68)) et déployeur (art. 3(4)). Pour un système qui n'est pas à haut risque, les obligations restent limitées : art. 4, et art. 50(2) sous réserve de l'exception d'assistance à la rédaction.
+- Système assemblé en interne (Direction Data & IA + intégrateur) sur un modèle GPAI tiers et mis en service pour son propre usage : la banque en est fournisseur (fournisseur en aval, AI Act art. 3(3), 3(11) et 3(68)) et déployeur (art. 3(4)). Pour un système qui n'est pas à haut risque, les obligations restent limitées : art. 4, et art. 50(2) sous réserve de son exception (fonction d'assistance à la mise en forme standard, à vérifier).
 - Les brouillons sont relus, modifiés et envoyés par le conseiller : pas d'interaction directe avec le client, pas de publication destinée à informer le public (AI Act art. 50(1) et 50(4) non déclenchés).
 - Les obligations du modèle d'IA à usage général incombent à son fournisseur, applicables depuis le 2 août 2025 (AI Act art. 53 ; art. 55 le cas échéant).
 - Maîtrise de l'IA : plan de formation des 3 500 conseillers, obligation applicable depuis le 2 février 2025 (AI Act art. 4).
 
 **Points à vérifier :**
-- Art. 50(2) (marquage des textes générés) : applicabilité à la banque en tant que fournisseur du système et portée de l'exception d'assistance à la rédaction standard.
+- Art. 50(2) (marquage des textes générés) : applicabilité à la banque en tant que fournisseur du système et portée de son exception (fonction d'assistance à la mise en forme standard, ou absence de modification substantielle des données d'entrée) ; la rédaction de brouillons complets en relève difficilement.
 - Verrouiller l'interdiction d'usage pour évaluer la solvabilité des clients (annexe III pt 5(b)), tarifer une assurance vie ou santé (pt 5(c)) ou évaluer les conseillers (pt 4(b)) : sinon changement de destination et requalification (art. 25(1)(c)).
 - Calendrier des obligations de l'art. 50 et aménagements proposés par l'Omnibus numérique : vérifier s'ils ont été adoptés et publiés.`;
 
@@ -134,7 +134,7 @@ ${memory ? DORA_MEMORY : DORA_NO_MEMORY}
 
 const CLOUD_COSTS = `- Index documentaire et embeddings dans le cloud privé de la banque : données clients maîtrisées (hypothèse).
 - Build ≈ 50 j-h × 800 € ≈ 40 k€ + intégration RAG et habilitations 30 k€ + red teaming 15 k€ ≈ 85 k€ (hypothèse TJM moyen ~800 €, fourchette 700-900 €).
-- Run pilote (40 agences, ~5 000 req/jour) : 110 000 req/mois × (3 000 + 400 tokens) ≈ 1,65 k€ de LLM + 1,5 k€ d'index + 2 k€ d'exploitation ≈ 5 k€/mois (hypothèse 3 € / 15 € par M tokens).
+- Run pilote (40 agences, ~5 000 req/jour) : 110 000 req/mois (22 jours ouvrés) × (3 000 + 400 tokens) ≈ 1,65 k€ de LLM + 1,5 k€ d'index + 2 k€ d'exploitation ≈ 5 k€/mois (hypothèse 3 € / 15 € par M tokens).
 - Généralisation à 3 500 conseillers : coût LLM × 8 environ, à contenir par cache de prompt et routage vers un modèle plus léger (hypothèse).`;
 
 const CLOUD_MEMORY = `**Conclusion :** Architecture validée : contractualisation de la région UE du fournisseur déjà engagée pour CreditSense, index dans le cloud privé ; étendre l'avenant au Copilote avant le pilote.
@@ -165,7 +165,7 @@ const AUDITOR_SUMMARY_LESSON = `Contre-expertise des quatre rapports. La qualifi
 const SYNTHESIS_DEVOTEAM = `
 
 ---
-**Synthèse.** Le Copilote est à **risque minimal** : aucun cas de l'Annexe III, le conseiller relit et envoie. Notre recommandation : **GO** pour le pilote de 40 agences. En quatre semaines, nous verrouillons le RAG et le testons contre l'injection, lançons l'AIPD avec la charte d'usage et formons les conseillers du pilote (art. 4). Pas d'écart bloquant, pas de refonte.`;
+**Synthèse.** Le Copilote est à **risque minimal** : aucun cas de l'Annexe III, le conseiller relit et envoie. Notre recommandation : **GO** pour le pilote de 40 agences. Dès la semaine 1, la banque lance l'AIPD avec la charte d'usage ; en semaine 10, nous avons cloisonné le RAG, l'avons testé contre l'injection et formé les conseillers du pilote (art. 4). Pas d'écart bloquant, pas de refonte.`;
 
 const SYNTHESIS_NEUTRAL = `
 
@@ -194,10 +194,10 @@ export const COPILOT_DEEP_DIVES: DeepDive[] = [
 
 /** S1 — « Ce que cela signifie pour vous », Devoteam delivery voice. */
 const WHAT_THIS_MEANS_FOR_YOU = [
-  "Vous pouvez ouvrir le pilote dans 40 agences au T1 2027 : aucun écart bloquant, trois conditions légères levées en quatre semaines.",
-  "Semaines 0 à 4 : nous cloisonnons le RAG par habilitation et le testons sur un jeu d'e-mails piégés ; responsable : RSSI.",
-  "Semaine 1 : le DPO lance l'AIPD et la charte d'usage exclut crédit, tarification et évaluation ; responsable : Direction de la relation client.",
-  "Budget : ≈ 85 k€ de build et ≈ 5 k€/mois pendant le pilote ; à la généralisation, cache de prompt et routage de modèles contiennent la facture.",
+  "Vous pouvez ouvrir le pilote dans 40 agences au mois 3 (fin T1 / T2 2027) : aucun écart bloquant, trois conditions légères levées en dix semaines.",
+  "Des semaines 4 à 10, nous cloisonnons le RAG par habilitation et le testons sur un jeu d'e-mails piégés ; responsable : RSSI.",
+  "Dès la semaine 1, la banque lance l'AIPD et saisit le DPO pour avis ; la charte d'usage exclut crédit, tarification et évaluation ; responsable : direction de la relation client.",
+  "Votre budget : ≈ 85 k€ de build et ≈ 5 k€/mois pendant le pilote ; à la généralisation, cache de prompt et routage de modèles contiennent la facture.",
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -222,7 +222,7 @@ function cloudFindings(memory: boolean): Finding[] {
     },
     {
       label: "Coût du pilote",
-      detail: "Build ≈ 85 k€ ; run pilote ≈ 5 k€/mois, à multiplier environ par 8 pour la généralisation sans optimisation.",
+      detail: "Build ≈ 85 k€ ; run pilote ≈ 5 k€/mois ; coût LLM à multiplier environ par 8 à la généralisation, hors optimisations.",
       reference: "Hypothèse TJM ~800 € (700-900 €) ; 3 € / 15 € par M tokens",
       status: "a_verifier",
     },
@@ -265,7 +265,7 @@ function baseCopilotDossier(memory: boolean): Dossier {
       }.`,
     ],
     verdictRationale:
-      "Le Copilote assiste les conseillers sans jamais décider à leur place ni évaluer les clients : il ne relève d'aucun cas de l'Annexe III. La banque, qui l'assemble et le met en service, en est fournisseur et déployeur, avec des obligations limitées pour un système qui n'est pas à haut risque. Les obligations de l'art. 50(1) et 50(4) ne sont pas déclenchées, le conseiller restant l'auteur des messages envoyés ; l'applicabilité de l'art. 50(2) (marquage des textes générés) et de son exception d'assistance à la rédaction reste à vérifier. Les risques résiduels — injection de prompt via les e-mails, fuite entre dossiers clients dans le RAG, détournement de finalité des résumés — sont maîtrisables par des mesures standard avant le pilote. Le comité peut donner un GO, assorti de trois conditions légères.",
+      "Le Copilote assiste les conseillers sans jamais décider à leur place ni évaluer les clients : il ne relève d'aucun cas de l'Annexe III. La banque, qui l'assemble et le met en service, en est fournisseur et déployeur, avec des obligations limitées pour un système qui n'est pas à haut risque. Les obligations de l'art. 50(1) et 50(4) ne sont pas déclenchées, le conseiller restant l'auteur des messages envoyés ; l'applicabilité de l'art. 50(2) (marquage des textes générés) et de son exception (fonction d'assistance à la mise en forme standard, ou absence de modification substantielle des données d'entrée) reste à vérifier ; la rédaction de brouillons complets en relève difficilement. Les risques résiduels — injection de prompt via les e-mails, fuite entre dossiers clients dans le RAG, détournement de finalité des résumés — sont maîtrisables par des mesures standard avant le pilote. Le comité peut donner un GO, assorti de trois conditions légères.",
     sections: [
       {
         agent: "aiact",
@@ -280,7 +280,7 @@ function baseCopilotDossier(memory: boolean): Dossier {
           },
           {
             label: "Transparence (art. 50)",
-            detail: "Art. 50(1) et 50(4) non déclenchés (pas d'interaction directe avec le client, pas de publication). Art. 50(2) (marquage des textes générés) : applicabilité à la banque en tant que fournisseur du système et portée de l'exception d'assistance à la rédaction à vérifier, ainsi que le calendrier Omnibus.",
+            detail: "Art. 50(1) et 50(4) non déclenchés (pas d'interaction directe avec le client, pas de publication). Art. 50(2) (marquage des textes générés) : applicabilité à la banque en tant que fournisseur du système et portée de son exception (mise en forme standard ; la rédaction de brouillons complets en relève difficilement) à vérifier, ainsi que le calendrier Omnibus.",
             reference: "AI Act art. 50(1), 50(2) et 50(4)",
             status: "a_verifier",
           },
@@ -469,7 +469,7 @@ function baseCopilotDossier(memory: boolean): Dossier {
     costEstimate: {
       buildEur: 85_000,
       runEurPerMonth: 5_000,
-      assumptions: `Build : ≈ 50 j-h × 800 € (TJM moyen, fourchette 700-900 €) ≈ 40 k€, intégration RAG et habilitations 30 k€, red teaming 15 k€, soit ≈ 85 k€. Run pilote (40 agences, ~5 000 requêtes/jour, 3 000 + 400 tokens, 3 € / 15 € par M tokens) : LLM ≈ 1,65 k€, index ≈ 1,5 k€, exploitation ≈ 2 k€ par mois ; ×8 environ sur le LLM à la généralisation, hors optimisations.${
+      assumptions: `Build : ≈ 50 j-h × 800 € (TJM moyen, fourchette 700-900 €) ≈ 40 k€, intégration RAG et habilitations 30 k€, red teaming 15 k€, soit ≈ 85 k€. Run pilote (40 agences, ~5 000 requêtes/jour sur 22 jours ouvrés/mois, 3 000 + 400 tokens, 3 € / 15 € par M tokens) : LLM ≈ 1,65 k€, index ≈ 1,5 k€, exploitation ≈ 2 k€ par mois ; ×8 environ sur le LLM à la généralisation, hors optimisations.${
         memory ? " Fournisseur déjà identifié pour le registre DORA et avenant région UE en cours depuis CreditSense : extension de périmètre, pas de nouvelle négociation." : ""
       }`,
     },
@@ -481,7 +481,7 @@ function baseCopilotDossier(memory: boolean): Dossier {
     ],
     humanSignOff: [
       "Directeur du réseau d'agences (sponsor)",
-      "Délégué·e à la protection des données (DPO)",
+      "DPO (avis consultatif)",
       "RSSI",
       "Comité IA (décision finale)",
     ],
@@ -541,7 +541,7 @@ export const COPILOT_MEMORY: MemoryItem[] = [
   },
   {
     key: "aiact.plan-maitrise-ia",
-    fact: "Un plan de formation à la maîtrise de l'IA (AI Act art. 4) existe pour les conseillers du réseau — réutilisable pour tout nouvel outil IA en agence.",
+    fact: "Plan de formation à la maîtrise de l'IA (AI Act art. 4) à construire pour les conseillers des 40 agences pilotes ; à réutiliser pour tout nouvel outil IA en agence.",
     agent: "aiact",
     source: SOURCE,
     scope: "organisation",

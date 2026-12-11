@@ -5,6 +5,8 @@ import type { DeepDive } from "@/lib/dossier";
 import type { DeepDiveEntry, RunState } from "@/lib/useRun";
 import { BrandIcon } from "./brand-icons";
 import { AgentDot, SectionLabel, SeverityChip } from "./ui";
+import { frTypo } from "@/lib/typo";
+import type { ReactNode } from "react";
 
 export const SECTION_TITLE: Record<AgentId, string> = {
   coordinator: "Synthèse et verdict",
@@ -13,7 +15,7 @@ export const SECTION_TITLE: Record<AgentId, string> = {
   security: "Sécurité IA · DORA / NIS2",
   cloud: "Hébergement, souveraineté, coûts",
   auditor: "Contre-expertise",
-  senior: "Escalade · qualification confirmée",
+  senior: "Avis sur la qualification",
   messenger: "Fil #comite-ia",
 };
 
@@ -44,7 +46,7 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
               : "L'auditeur relit les rapports…"}
         </p>
       ) : (
-        <ul className="mt-2 space-y-2">
+        <ChallengeItems allResolved={resolved === total}>
           {run.challenges.map((c) =>
             c.resolved ? (
               // Resolved: one compact line, so the column does not jump as contestations close.
@@ -59,10 +61,10 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
                     ✓
                   </span>
                   <SeverityChip severity={c.severity} />
+                  {/* The contested claim stays in the tooltip: a cut, struck-through claim is unreadable. */}
                   <span className="min-w-0 flex-1 truncate text-[12px] text-ink">
                     <span className="font-medium">{AGENTS[c.target].name}</span>
-                    <span className="text-ink-soft"> — résolu : </span>
-                    <span className="text-ink-soft line-through">{c.claim}</span>
+                    <span className="text-ink-soft"> — révisé</span>
                   </span>
                 </button>
               </li>
@@ -88,9 +90,26 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
               </li>
             ),
           )}
-        </ul>
+        </ChallengeItems>
       )}
     </section>
+  );
+}
+
+/** Once every contestation is closed, the list folds into one line to free the column. */
+function ChallengeItems({ allResolved, children }: { allResolved: boolean; children: ReactNode }) {
+  if (!allResolved) return <ul className="mt-2 space-y-2">{children}</ul>;
+  return (
+    <details className="group mt-2">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-[8px] bg-mist px-3 py-1.5 text-[12px] text-ink hover:bg-mist-deep/60">
+        <span aria-hidden="true" className="text-[13px] font-semibold text-mint">
+          ✓
+        </span>
+        <span className="flex-1">Toutes les contestations sont levées</span>
+        <span className="text-[11px] font-light text-ink-soft group-open:hidden">Détail</span>
+      </summary>
+      <ul className="mt-2 space-y-2">{children}</ul>
+    </details>
   );
 }
 
@@ -134,7 +153,7 @@ export function SectionsProgress({ run, onOpenAgent }: { run: RunState; onOpenAg
                   {agent.headline ? (
                     <span className="hidden 2xl:block">
                       <span key={agent.outputs} className="mt-0.5 line-clamp-2 animate-fade text-[12px] leading-snug text-ink">
-                        {agent.headline}
+                        {frTypo(agent.headline)}
                       </span>
                     </span>
                   ) : null}
@@ -163,15 +182,13 @@ export function EscalationNote({ run, onOpenAgent }: { run: RunState; onOpenAgen
     >
       <BrandIcon name={AGENTS[escalation.to].icon as "keyStakeholder"} size={30} tone={done ? "grey" : "red"} className="shrink-0" />
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Escalade</span>
-          <span className="truncate text-[11px] font-light text-ink">
-            {AGENTS[escalation.from].name} → {AGENTS[escalation.to].name}
-          </span>
+        <span className="block text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Escalade</span>
+        <span className="mt-0.5 block text-[11.5px] leading-snug font-light text-ink">
+          {AGENTS[escalation.from].name} → {AGENTS[escalation.to].name}
         </span>
-        <span className="mt-1 line-clamp-2 block text-[12.5px] leading-snug text-ink">{escalation.reason}</span>
+        <span className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-ink">{frTypo(escalation.reason)}</span>
         {senior?.headline ? (
-          <span className="mt-1 line-clamp-2 block text-[12px] leading-snug font-medium text-ink">→ {senior.headline}</span>
+          <span className="mt-1 line-clamp-2 text-[12px] leading-snug font-medium text-ink">→ {frTypo(senior.headline)}</span>
         ) : null}
       </span>
     </button>
@@ -205,7 +222,7 @@ export function DeepDivesList({
               <span className="truncate font-medium text-ink">{AGENTS[d.investigator]?.name ?? d.investigator}</span>
             </p>
             <p className={`mt-1.5 leading-snug font-medium text-ink ${compact ? "line-clamp-3 text-[12.5px]" : "text-[14px]"}`}>
-              {d.question}
+              {frTypo(d.question)}
             </p>
             {finding ? (
               <p className={`mt-1 leading-snug text-ink ${compact ? "line-clamp-4 text-[12px]" : "text-[13.5px]"}`}>→ {finding}</p>

@@ -511,8 +511,18 @@ const of = (events: RunEvent[], type: string) => events.filter((e) => e.type ===
   assert.equal(fs.handle({ command: "view", path: ORG_FILE, view_range: [9, 2] }).isError, true);
   assert.equal(fs.handle({ command: "str_replace", path: ORG_FILE, old_str: "- [", new_str: "x" }).isError, true, "non-unique");
   assert.equal(fs.handle({ command: "create", path: "/memories/big.md", file_text: "x".repeat(20_000) }).isError, true);
-  assert.equal(fs.handle({ command: "rename", old_path: CABINET_FILE, new_path: "/memories/archive/cabinet.md" }).isError, false);
+  assert.equal(fs.handle({ command: "rename", old_path: CABINET_FILE, new_path: "/memories/archive/cabinet.md" }).isError, true, "protected");
+  assert.equal(fs.handle({ command: "delete", path: CABINET_FILE }).isError, true, "protected");
+  assert.equal(fs.handle({ command: "create", path: `${CABINET_FILE}/child.md`, file_text: "x" }).isError, true, "file under file");
+  assert.equal(fs.handle({ command: "create", path: "/memories/archive/notes.md", file_text: "x" }).isError, false);
   assert.equal(fs.handle({ command: "delete", path: "/memories/archive" }).isError, false);
+  // Cabinet lessons: a leaking lesson is dropped, a clean one gets the neutral source.
+  const cabinet = fs.read(CABINET_FILE) ?? "";
+  fs.handle({
+    command: "create",
+    path: CABINET_FILE,
+    file_text: `${cabinet}\n- [leak.org] Chez Hexagone, le registre RI-0042 est en retard. (cloud)\n- [clean.lesson] Toujours tester la stratégie de sortie. (security)\n`,
+  });
   assert.equal(fs.handle({ command: "delete", path: "/memories" }).isError, true);
   assert.equal(fs.handle({ command: "nope" }).isError, true);
   assert.equal(fs.handle(null).isError, true);
@@ -520,9 +530,10 @@ const of = (events: RunEvent[], type: string) => events.filter((e) => e.type ===
   const items = memoryItemsFromFs(fs, { organisation: ORG, source: "Projet B", previous: MEMORY as never });
   assert.ok(items.some((m: Json) => m.key === "new.fact" && m.agent === "aiact" && m.source === "Projet B"));
   assert.ok(items.some((m: Json) => m.key === "hosting.eu" && m.source === "Copilote"));
-  assert.ok(!items.some((m: Json) => m.scope === "cabinet"), "cabinet file was deleted");
+  assert.ok(!items.some((m: Json) => m.key === "leak.org"), "leaking cabinet lesson dropped");
+  assert.ok(items.some((m: Json) => m.key === "clean.lesson" && m.source === "Leçon du cabinet (anonymisée)"));
   const changed = changedMemoryItems(items, MEMORY as never);
-  assert.deepEqual(changed.map((m: Json) => m.key), ["new.fact"]);
+  assert.deepEqual(changed.map((m: Json) => m.key).sort(), ["clean.lesson", "new.fact"]);
   console.log("memory tool ok");
 }
 

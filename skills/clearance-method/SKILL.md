@@ -97,8 +97,8 @@ Le dossier est un objet structuré ; chaque champ a ses règles :
 - `gaps` : identifiants stables (G1, G2…), titre court, détail actionnable, `owner` = l'agent dont
   relève l'expertise, `severity` : `bloquant` | `majeur` | `mineur`, référence précise. Trier du plus au
   moins grave.
-- `conditions` : formulées comme des **conditions suspensives vérifiables** (« AIPD validée par le DPO
-  et FRIA notifiée avant mise en production »), vide pour un GO sans réserve.
+- `conditions` : formulées comme des **conditions suspensives vérifiables** (« AIPD conduite avec l'avis
+  du DPO et FRIA notifiée avant mise en production »), vide pour un GO sans réserve.
 - `roadmap` : 3 à 4 phases (ex. « Lever les bloquants », « Mise en conformité », « Mise en production
   contrôlée », « Surveillance continue »), chacune avec un `horizon` (ex. « 0-6 semaines »), 3 à 5
   actions concrètes, et `effortDays` en **jours-homme** réalistes.
@@ -228,7 +228,8 @@ Deux portées, deux fichiers :
 - `/memories/organisations/<slug>.md` — **fait de l'organisation** : vrai pour ce client, réutilisable
   sur son prochain projet. Ex. « fournisseur LLM américain inscrit au registre DORA (RI-0042), stratégie
   de sortie absente » ; « DPO associé dès le cadrage depuis CreditSense » ; « catégories de
-  transactions sensibles exclues des modèles DSP2 (décision CIA-2025-06) ».
+  transactions sensibles exclues du score d'appétence (décision CIA-2025-06) — précédent pour tout
+  modèle alimenté par la DSP2 ».
 - `/memories/cabinet.md` — **leçon du cabinet** : vraie pour tous les clients, anonymisée, sans nom
   d'organisation ni chiffre propre au client. Ex. « Quand les conseillers suivent un score à plus de
   90 %, instruire l'art. 22 RGPD » ; « Un LLM d'explication intégré à un système haut risque entre dans

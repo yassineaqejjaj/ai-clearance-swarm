@@ -73,7 +73,7 @@ const BRIEFS = {
 
 const AIACT_FIRST = `**Conclusion :** Système relevant de l'Annexe III, point 5(b), mais la dérogation de l'art. 6(3) paraît applicable puisque le conseiller garde la main : risque limité, la banque agissant en déployeur.
 - Un score de solvabilité de personnes physiques entre dans le champ de l'Annexe III, point 5(b) (AI Act art. 6(2) ; annexe III pt 5(b)).
-- Précédent du cabinet (registre-ia, PREC-C-01) : le modèle de tarification santé d'un assureur a été qualifié au titre du point 5(c) ; même logique d'évaluation de personnes physiques, ici au point 5(b).
+- Précédents (registre-ia) : décision CIA-2025-06 (score d'appétence, catégories sensibles exclues) et précédent du cabinet PREC-C-03 (score interne suivi à 92 %, dérogation écartée) ; PREC-C-03 non transposé ici, le score étant présenté comme indicatif.
 - La fiche présente le score comme « indicatif », la décision restant au conseiller : la condition de tâche préparatoire semble remplie (AI Act art. 6(3)(d)).
 - La dérogation impose de documenter l'évaluation avant la mise sur le marché et d'enregistrer le système (AI Act art. 6(4) ; art. 49(2)).
 - La banque utilise le système sous son autorité : qualification de déployeur (AI Act art. 3(4)).
@@ -200,23 +200,23 @@ const BALLOTS: { stance: "prudent" | "equilibre" | "offensif"; label: string; po
     label: "Juriste AI Act · équilibré",
     position: "NUANCE",
     rationale:
-      "Oui, en mode fantôme uniquement : score calculé mais masqué aux conseillers, sans effet sur aucune décision, comparé a posteriori aux décisions humaines ; après AIPD validée par le DPO et retrait des catégories DSP2 sensibles. Régime des essais en conditions réelles (AI Act art. 60) à vérifier.",
+      "Oui, en mode fantôme uniquement : score calculé mais masqué aux conseillers, sans effet sur aucune décision, comparé a posteriori aux décisions humaines ; après AIPD conduite par la banque (avis du DPO recueilli), FRIA engagée et retrait des catégories DSP2 sensibles. Régime des essais en conditions réelles (AI Act art. 60) à vérifier.",
   },
   {
     stance: "offensif",
     label: "Juriste AI Act · offensif",
     position: "OUI",
     rationale:
-      "Oui : pilote dans 2 agences dès l'AIPD validée, revue humaine complète de chaque dossier et motivation écrite des écarts au score. On mesure le gain réel et le biais d'automatisation avant d'engager ≈ 250 k€.",
+      "Oui pour 2 agences, score visible, une fois l'AIPD, la FRIA et le retrait des catégories sensibles faits, avec revue humaine complète de chaque dossier ; je reconnais que, sans évaluation de conformité, ce pilote relève du régime des essais en conditions réelles (AI Act art. 60, à vérifier). On mesure le gain réel avant d'engager ≈ 250 k€.",
   },
 ];
 
 const VOTE_DECISION = "Pilote en mode fantôme uniquement";
 const VOTE_RATIONALE =
-  "Les postures prudente et équilibrée convergent : aucun effet sur les décisions avant la clôture des bloquants ; la posture offensive apporte la mesure du gain. Retenu : 2 agences en mode fantôme (score masqué, sans effet sur les décisions), après AIPD validée et retrait des catégories sensibles ; un pilote réel attend la clôture de G1 à G3.";
+  "Le bulletin prudent pose deux préalables (AIPD, FRIA) ; le mode fantôme, sans effet sur aucune décision, n'est pas une première utilisation au sens de l'art. 27 — à vérifier ; par prudence, la FRIA est lancée conjointement avec l'AIPD. Le bulletin offensif, qui suppose un score visible, relèverait du régime des essais en conditions réelles : écarté à ce stade. Retenu : 2 agences en mode fantôme (score masqué, sans effet sur les décisions), après AIPD (avis du DPO), FRIA engagée et retrait des catégories sensibles ; un pilote réel attend la clôture de G1 à G3.";
 
 const VOTE_CONDITION =
-  "Pilote en mode fantôme uniquement (2 agences) avant la levée des bloquants : score calculé mais masqué aux conseillers, sans effet sur les décisions, après AIPD validée par le DPO et retrait des catégories sensibles ; régime des essais en conditions réelles (AI Act art. 60) à vérifier.";
+  "Pilote en mode fantôme uniquement (2 agences) avant la levée des bloquants : score calculé mais masqué aux conseillers, sans effet sur les décisions, après AIPD conduite par la banque (avis du DPO recueilli), FRIA engagée et retrait des catégories sensibles ; si le mode fantôme relève des essais en conditions réelles (AI Act art. 3(57) et 60), plan d'essai soumis à l'autorité de surveillance du marché (art. 74(6) pour un établissement de crédit) et consentement des personnes (art. 61) — à vérifier.";
 
 export const CREDITSENSE_VOTE: VoteRecord = {
   question: VOTE_QUESTION,
@@ -230,14 +230,14 @@ export const CREDITSENSE_VOTE: VoteRecord = {
 const SYNTHESIS_DEVOTEAM = (vote: boolean) => `
 
 ---
-**Synthèse.** CreditSense est un système **à haut risque** (Annexe III, point 5(b)) dont la banque est **fournisseur et déployeur**, et son score doit être traité comme une décision automatisée (RGPD art. 22). Notre recommandation : **GO sous conditions**. Trois écarts bloquants interdisent la production en l'état ; nous les levons en six semaines, le dossier fournisseur est prêt en semaine 14 et la mise en service intervient au mois 6, pour ≈ 250 k€.${
-  vote ? " D'ici là, le score tourne en mode fantôme dans 2 agences : des données de performance, sans exposer un seul client." : ""
+**Synthèse.** CreditSense est un système **à haut risque** (Annexe III, point 5(b)) dont la banque est **fournisseur et déployeur**, et son score doit être traité comme une décision automatisée (RGPD art. 22 ; CJUE C-634/21 SCHUFA par analogie). Notre recommandation : **GO sous conditions**. Trois écarts bloquants interdisent la production en l'état : nous levons G2 et G3 (AIPD et FRIA, catégories sensibles) en six semaines ; G1, le dossier fournisseur, est prêt en semaine 14 et l'évaluation de conformité est close au mois 6, avant la mise en service, pour ≈ 250 k€.${
+  vote ? " D'ici là, le score tourne en mode fantôme dans 2 agences : des données de performance, sans effet sur la décision d'aucun client (traitement couvert par l'AIPD ; usage des données DSP2 à vérifier, DSP2 art. 67(2)(f))." : ""
 }`;
 
 const SYNTHESIS_NEUTRAL = (vote: boolean) => `
 
 ---
-**Synthèse.** Après contre-expertise, les analyses convergent : CreditSense est un système **à haut risque** (Annexe III, point 5(b)), la banque en est **fournisseur et déployeur**, et le score doit être traité comme une décision automatisée (RGPD art. 22). Trois écarts bloquants — dossier de conformité fournisseur, AIPD sans avis du DPO, inférence de données sensibles — interdisent la production en l'état. Ils sont levables en 5 à 6 mois pour ≈ 250 k€.${
+**Synthèse.** Après contre-expertise, les analyses convergent : CreditSense est un système **à haut risque** (Annexe III, point 5(b)), la banque en est **fournisseur et déployeur**, et le score doit être traité comme une décision automatisée (RGPD art. 22 ; CJUE C-634/21 SCHUFA par analogie). Trois écarts bloquants — dossier de conformité fournisseur, AIPD sans avis du DPO, inférence de données sensibles — interdisent la production en l'état. Ils sont levables en 5 à 6 mois pour ≈ 250 k€.${
   vote ? " Pilote limité au mode fantôme." : ""
 } Verdict proposé : **GO sous conditions**.`;
 
@@ -533,7 +533,7 @@ const BASE_DOSSIER: Dossier = {
     },
     {
       id: "G2",
-      title: "AIPD non réalisée et DPO non consulté",
+      title: "AIPD (et FRIA conjointe) non réalisée, DPO non consulté",
       detail:
         "AIPD à conduire avec l'avis du DPO, conjointement avec l'analyse d'impact sur les droits fondamentaux qui la complète ; consultation préalable de la CNIL si un risque résiduel élevé subsiste.",
       owner: "privacy",
@@ -608,9 +608,9 @@ const BASE_DOSSIER: Dossier = {
     },
   ],
   conditions: [
-    "Aucune mise en production avant la clôture des écarts bloquants G1, G2 et G3.",
+    "Aucune mise en production avant la clôture des écarts bloquants G1, G2 (AIPD et FRIA conjointes) et G3.",
     "Évaluation de conformité par contrôle interne, déclaration UE de conformité, marquage CE et enregistrement dans la base de l'UE avant la mise en service.",
-    "AIPD validée avec l'avis du DPO ; analyse d'impact sur les droits fondamentaux conduite conjointement et notifiée à l'autorité de surveillance du marché (AI Act art. 27(3) et 27(4)).",
+    "AIPD conduite avec l'avis du DPO ; analyse d'impact sur les droits fondamentaux conduite conjointement et notifiée à l'autorité de surveillance du marché (AI Act art. 27(3) et 27(4)).",
     "Exclusion ou neutralisation des catégories de transactions sensibles, démontrée par des tests de biais documentés.",
     "Région UE du fournisseur LLM contractualisée avec clauses DORA art. 30, inscription au registre d'informations et stratégie de sortie testée.",
     "Garanties de l'article 22 opérationnelles : intervention humaine effective, procédure de contestation, explication au demandeur, journalisation complète.",
@@ -620,10 +620,10 @@ const BASE_DOSSIER: Dossier = {
       phase: "1. Lever les bloquants",
       horizon: "Semaines 0 à 6",
       actions: [
-        "Saisir le DPO et lancer l'AIPD, avec l'analyse d'impact sur les droits fondamentaux conduite conjointement",
+        "Lancer l'AIPD (avis du DPO) avec l'analyse d'impact sur les droits fondamentaux conduite conjointement",
         "Retirer les catégories de transactions sensibles et ré-entraîner le modèle",
         "Tests de biais (âge, situation familiale, code postal) et rapport d'équité",
-        "Cadrer le dossier fournisseur AI Act avec la Direction des risques",
+        "Cadrer le dossier fournisseur AI Act avec la direction des risques",
       ],
       effortDays: 35,
     },
@@ -687,7 +687,7 @@ const BASE_DOSSIER: Dossier = {
   ],
   humanSignOff: [
     "Directrice des risques de crédit (sponsor)",
-    "Délégué·e à la protection des données (DPO)",
+    "DPO (avis consultatif)",
     "Responsable de la conformité",
     "RSSI et responsable de la fonction risques TIC (DORA)",
     "Direction des risques — validation des modèles internes",
@@ -699,12 +699,12 @@ const BASE_DOSSIER: Dossier = {
 
 /** S1 — « Ce que cela signifie pour vous », Devoteam delivery voice. */
 const whatThisMeansForYou = (vote: boolean): string[] => [
-  "Vous gardez le projet et son architecture : nous levons les trois écarts bloquants en six semaines, pour une mise en service au mois 6 (T2 2027).",
-  "Semaine 1 : le DPO est saisi et l'AIPD démarre, conduite avec l'analyse d'impact sur les droits fondamentaux ; responsable : Directrice des risques de crédit, échéance semaine 6.",
+  "Vous gardez le projet et son architecture : nous levons G2 et G3 (AIPD, catégories sensibles) en six semaines ; G1, le dossier fournisseur, est prêt en semaine 14 et l'évaluation de conformité est close au mois 6, avant la mise en service (T2 2027).",
+  "Dès la semaine 1, la banque lance l'AIPD avec l'analyse d'impact sur les droits fondamentaux et saisit le DPO pour avis ; responsable : directrice des risques de crédit, échéance semaine 6.",
   vote
-    ? "Vos conseillers ne voient pas le score pendant le pilote : il tourne en mode fantôme dans 2 agences et vous apporte des données de performance sans exposer un seul client."
+    ? "Vos conseillers ne voient pas le score pendant le pilote : il tourne en mode fantôme dans 2 agences et vous apporte des données de performance, sans effet sur la décision d'aucun client (usage des données DSP2 à vérifier, DSP2 art. 67(2)(f))."
     : "Votre fournisseur LLM devient un sujet de comité : avenant région UE, clauses DORA art. 30 et stratégie de sortie signés avant la production ; responsables : achats et RSSI, échéance mois 4.",
-  "Budget : ≈ 250 k€ de build et ≈ 7,5 k€/mois de run, soit environ 21 % du budget projet de 1,2 M€ : une mise en conformité, pas une refonte.",
+  "Votre budget : ≈ 250 k€ de build et ≈ 7,5 k€/mois de run, soit environ 21 % du budget projet de 1,2 M€ : une mise en conformité, pas une refonte.",
 ];
 
 /** The dossier as the run produces it, given the recalled memory and the presenter toggles. */
@@ -750,7 +750,7 @@ export function creditsenseDossier(ctx: ReplayContext): Dossier {
               ...phase,
               actions: [
                 ...phase.actions,
-                "Mode fantôme dans 2 agences après AIPD validée (score masqué, sans effet sur les décisions)",
+                "Mode fantôme dans 2 agences après AIPD (avis du DPO) et FRIA engagée (score masqué, sans effet sur les décisions)",
               ],
             }
           : phase,
@@ -761,7 +761,7 @@ export function creditsenseDossier(ctx: ReplayContext): Dossier {
     ? [
         base.executiveSummary[0],
         base.executiveSummary[1],
-        "GO sous conditions : nous levons les 3 écarts bloquants en six semaines et mettons en service au mois 6 ; ≈ 145 j-h, ≈ 250 k€ de build, ≈ 7,5 k€/mois de run.",
+        "GO sous conditions : nous levons G2 et G3 (AIPD, catégories sensibles) en six semaines ; G1, le dossier fournisseur, est prêt en semaine 14 et l'évaluation de conformité est close au mois 6, avant la mise en service ; ≈ 145 j-h, ≈ 250 k€ de build, ≈ 7,5 k€/mois de run.",
       ]
     : base.executiveSummary;
 
@@ -794,14 +794,14 @@ export const CREDITSENSE_MEMORY: MemoryItem[] = [
   },
   {
     key: "privacy.modele-aipd-ia",
-    fact: "Un modèle d'AIPD adapté à l'IA, conduit conjointement avec l'analyse d'impact sur les droits fondamentaux (AI Act art. 27(4)), est établi avec le DPO et réutilisable.",
+    fact: "AIPD de CreditSense à conduire avec l'avis du DPO, conjointement avec la FRIA (AI Act art. 27(4)) ; sa trame sera réutilisable pour les projets IA suivants.",
     agent: "privacy",
     source: SOURCE,
     scope: "organisation",
   },
   {
     key: "gouvernance.validation-modeles",
-    fact: "La Direction des risques valide les modèles internes (procédure existante) — à étendre aux exigences AI Act du système qualité.",
+    fact: "La direction des risques valide les modèles internes (procédure existante) — à étendre aux exigences AI Act du système qualité.",
     agent: "aiact",
     source: SOURCE,
     scope: "organisation",
@@ -822,7 +822,7 @@ export const CREDITSENSE_MEMORY: MemoryItem[] = [
   },
   {
     key: "cabinet.finalite-donnees-clients",
-    fact: "Toute réutilisation de données clients pour une autre finalité (agrégation DSP2, résumés, journaux) exige un test de compatibilité et une règle écrite (RGPD art. 5(1)(b) et 6(4)).",
+    fact: "Toute réutilisation de données clients pour une autre finalité exige un test de compatibilité et une règle écrite (RGPD art. 5(1)(b) et 6(4)) ; pour les données d'agrégation DSP2, l'usage reste limité au service demandé (DSP2 art. 67(2)(f)).",
     agent: "privacy",
     source: CABINET_SOURCE,
     scope: "cabinet",
@@ -863,7 +863,7 @@ const aiactTrack: ReplayStep[] = [
     "aiact",
     "rechercher_precedents",
     'organisation="Banque Hexagone", requete="scoring crédit"',
-    "PREC-C-01 (assureur, fictif) : tarification santé qualifiée annexe III 5(c), FRIA requise",
+    "1 décision comité (CIA-2025-06) + 2 précédents cabinet (PREC-C-02, PREC-C-03 : score interne suivi à 92 %, art. 6(3) écartée)",
   ),
   wait(4_400),
   tool("aiact", "Vérifie les conditions de dérogation de l'art. 6(3)"),
@@ -893,7 +893,7 @@ const privacyTrack: ReplayStep[] = [
   when(
     art22Lesson,
     [
-      tool("privacy", "Applique la leçon du cabinet : score suivi à plus de 90 % => article 22"),
+      tool("privacy", "Applique la leçon du cabinet : score suivi à plus de 90 % → article 22"),
       wait(2_600),
       tool("privacy", "Relit l'arrêt CJUE C-634/21 (SCHUFA)"),
     ],
@@ -985,7 +985,7 @@ const challengeAiact6_3: ReplayStep[] = [
         "Un système de l'Annexe III qui effectue un profilage de personnes physiques est toujours à haut risque (AI Act art. 6(3), dernier alinéa ; profilage au sens du RGPD art. 4(4)). CreditSense évalue la situation économique et la fiabilité de chaque demandeur : c'est un profilage. Le suivi à 94 % contredit en outre le caractère « préparatoire ». Attendu : requalifier en haut risque.",
     },
   }),
-  emit({ type: "handoff", from: "auditor", to: "aiact", kind: "challenge", label: "bloquant : profilage => art. 6(3) dernier alinéa, toujours haut risque" }),
+  emit({ type: "handoff", from: "auditor", to: "aiact", kind: "challenge", label: "bloquant : profilage → art. 6(3) dernier alinéa, toujours haut risque" }),
   status("aiact", "challenged"),
 ];
 
@@ -1001,7 +1001,7 @@ const challengeAiactRole: ReplayStep[] = [
         "Le modèle est développé en interne par la Direction Data & IA et mis en service sous le nom de la banque : elle est fournisseur (AI Act art. 3(3)) ET déployeur (art. 3(4)). Attendu : obligations du fournisseur (art. 16 : art. 9 à 15, système qualité art. 17, évaluation de conformité art. 43, enregistrement art. 49) et, en tant que déployeur d'un système de l'Annexe III point 5(b), analyse d'impact sur les droits fondamentaux (art. 27).",
     },
   }),
-  emit({ type: "handoff", from: "auditor", to: "aiact", kind: "challenge", label: "bloquant : développement interne => fournisseur (art. 16, 17, 43, 49) + FRIA art. 27" }),
+  emit({ type: "handoff", from: "auditor", to: "aiact", kind: "challenge", label: "bloquant : développement interne → fournisseur (art. 16, 17, 43, 49) + FRIA art. 27" }),
 ];
 
 const challengePrivacy: ReplayStep[] = [
@@ -1016,7 +1016,7 @@ const challengePrivacy: ReplayStep[] = [
         "Les conseillers suivent la recommandation dans 94 % des cas : l'intervention humaine est nominale et le score joue un rôle déterminant. Par analogie avec l'arrêt SCHUFA (CJUE, 7 déc. 2023, C-634/21), qui qualifie de décision au sens de l'art. 22(1) un score sur lequel le décideur se fonde de manière déterminante, et au regard des lignes directrices WP251 rév.01, l'art. 22 doit être considéré comme applicable. Attendu : exception de l'art. 22(2) et garanties de l'art. 22(3) — intervention humaine effective, contestation, explication.",
     },
   }),
-  emit({ type: "handoff", from: "auditor", to: "privacy", kind: "challenge", label: "majeur : suivi à 94 % => rôle déterminant, art. 22 (SCHUFA par analogie)" }),
+  emit({ type: "handoff", from: "auditor", to: "privacy", kind: "challenge", label: "majeur : suivi à 94 % → rôle déterminant, art. 22 (SCHUFA par analogie)" }),
   status("privacy", "challenged"),
 ];
 
@@ -1032,12 +1032,13 @@ const challengeCloud = (id: string): ReplayStep[] => [
         "Envoyer des données de crédit au fournisseur américain hors région UE est un transfert (RGPD chapitre V) : certification EU-US Data Privacy Framework (art. 45) ou clauses contractuelles types avec analyse d'impact (art. 46). Côté DORA, ce prestataire TIC doit figurer au registre d'informations (art. 28(3)), avec clauses art. 30 et stratégie de sortie (art. 28(8)) avant usage. Attendu : contractualiser la région UE avant la production.",
     },
   }),
-  emit({ type: "handoff", from: "auditor", to: "cloud", kind: "challenge", label: "majeur : hors région UE => transferts chapitre V + registre et sortie DORA" }),
+  emit({ type: "handoff", from: "auditor", to: "cloud", kind: "challenge", label: "majeur : hors région UE → transferts chapitre V + registre et sortie DORA" }),
   status("cloud", "challenged"),
 ];
 
 const auditorPhase = (lesson: boolean): ReplayStep[] => [
   log("Les 4 rapports sont arrivés : l'auditeur lance la contre-expertise.", "auditor"),
+  status("coordinator", "waiting", "Suit la contre-expertise"),
   status("auditor", "working", "Contre-expertise"),
   tool("auditor", "Consulte la skill de contre-expertise"),
   usage(22, 3),
@@ -1106,6 +1107,7 @@ const escalationTrack: ReplayStep[] = [
 ];
 
 const revisionPhase = (lesson: boolean, escalation: boolean): ReplayStep[] => [
+  status("coordinator", "waiting", "Attend les révisions"),
   parallel(
     [
       status("aiact", "revising"),
@@ -1349,7 +1351,7 @@ export const CREDITSENSE_RECORDING: Recording = {
     tool("coordinator", "Consulte sa mémoire (organisation + cabinet)"),
     recall("Mémoire de l'organisation : les spécialistes partent des faits déjà établis sur la banque."),
     when(art22Lesson, [
-      log("Leçon du cabinet transmise à l'Expert·e RGPD : score suivi à plus de 90 % => instruire l'article 22.", "coordinator"),
+      log("Leçon du cabinet transmise à l'Expert·e RGPD : score suivi à plus de 90 % → instruire l'article 22.", "coordinator"),
     ]),
     log("Le coordinateur ouvre le dossier CreditSense.", "coordinator"),
     status("coordinator", "working", "Lit la fiche projet"),
