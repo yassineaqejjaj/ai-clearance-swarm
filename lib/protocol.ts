@@ -6,7 +6,7 @@
  * Keep this file dependency-free: it is imported by both server and client code.
  */
 
-import type { Dossier, Verdict, RiskClass } from "./dossier";
+import type { DeepDive, Dossier, Verdict, RiskClass } from "./dossier";
 import type { AgentId } from "./agents";
 
 export type EngineId = "replay" | "direct" | "managed";
@@ -32,6 +32,29 @@ export interface MemoryItem {
   agent: AgentId;
   /** Project the fact was learned from. */
   source: string;
+  /**
+   * "organisation": a fact about this client (hosting contracted, DPO process…), reused on its next projects.
+   * "cabinet": a firm-wide lesson, reused across ALL clients (stretch goal S3). Default "organisation".
+   */
+  scope?: MemoryScope;
+}
+
+export type MemoryScope = "organisation" | "cabinet";
+
+/** Stances of the three parallel Juriste copies in the voting pattern (stretch goal S9). */
+export type VoteStance = "prudent" | "equilibre" | "offensif";
+export type VotePosition = "OUI" | "NON" | "NUANCE";
+
+/** Run options a presenter can toggle (all default to true except where noted). */
+export interface RunOptions {
+  /** S1 — apply the firm-voice skill (skills/devoteam-voice) to the final dossier. */
+  firmVoice?: boolean;
+  /** S9 — run the 3-way vote on the contentious call when there is one. */
+  vote?: boolean;
+  /** S10 — after the dossier, loop on "what is the riskiest assumption?" (max iterations capped server-side). */
+  deepDive?: boolean;
+  /** S8 — escalate high-risk qualifications to the senior partner (lead model). */
+  escalation?: boolean;
 }
 
 export interface Challenge {
@@ -86,6 +109,52 @@ export type RunEvent =
       reason: string;
     }
   | { type: "dossier.ready"; dossier: Dossier }
+  /** S10 — appended after dossier.ready; the UI merges it into the dossier it holds. */
+  | { type: "dossier.appendix"; deepDives: DeepDive[] }
+  /** S8 — escalation pattern: a specialist hands a hard call to a more capable agent. */
+  | { type: "escalation"; from: AgentId; to: AgentId; reason: string }
+  /** S9 — voting pattern on a contentious judgment call. */
+  | {
+      type: "vote.started";
+      voteId: string;
+      question: string;
+      voters: { voterId: string; stance: VoteStance; label: string }[];
+    }
+  | {
+      type: "vote.ballot";
+      voteId: string;
+      voterId: string;
+      stance: VoteStance;
+      position: VotePosition;
+      rationale: string;
+    }
+  | {
+      type: "vote.result";
+      voteId: string;
+      decision: string;
+      rationale: string;
+      tally: Record<VotePosition, number>;
+    }
+  /** S5 — an agent queried the synthetic "registre-ia" MCP server. */
+  | {
+      type: "mcp.call";
+      agent: AgentId;
+      server: string;
+      tool: string;
+      /** Compact, human-readable arguments, e.g. 'fournisseur="LLM US"'. */
+      args: string;
+      /** One-line summary of what came back. */
+      result: string;
+    }
+  /** S3 — an agent used the Memory tool (view / create / str_replace …) on a memory file. */
+  | { type: "memory.tool"; agent: AgentId; command: string; path: string }
+  /** S6 — status update posted by the Messager to the team channel (Slack webhook when configured). */
+  | { type: "notify"; channel: string; text: string; delivered: boolean }
+  /** S1 — a skill shaped an agent's output (shown as a badge: "Voix Devoteam appliquée"). */
+  | { type: "skill.applied"; agent: AgentId; skill: string; label: string }
+  /** S10 — recursion pattern. */
+  | { type: "deepdive.question"; iteration: number; question: string; investigator: AgentId }
+  | { type: "deepdive.answer"; iteration: number; answer: string; stop: boolean }
   | { type: "memory.learned"; items: MemoryItem[] }
   | {
       type: "metrics";
@@ -116,6 +185,8 @@ export interface RunRequest {
   speed?: number;
   /** Matches CLEARANCE_ACCESS_CODE when the deployment protects live engines. */
   accessCode?: string;
+  /** Presenter toggles for the stretch goals. */
+  options?: RunOptions;
 }
 
 /** Engines implement this: push events in order, resolve when the run is over. */

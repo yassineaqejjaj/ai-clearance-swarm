@@ -3,7 +3,15 @@
  * shared by the UI, the direct engine, the managed engine setup script and the replay.
  */
 
-export type AgentId = "coordinator" | "aiact" | "privacy" | "security" | "cloud" | "auditor";
+export type AgentId =
+  | "coordinator"
+  | "aiact"
+  | "privacy"
+  | "security"
+  | "cloud"
+  | "auditor"
+  | "senior"
+  | "messenger";
 
 export interface AgentProfile {
   id: AgentId;
@@ -17,8 +25,14 @@ export interface AgentProfile {
   color: string;
   /** Skill folder under /skills (the agent's authoritative playbook). */
   skill: string;
-  /** "lead" agents use CLEARANCE_MODEL_LEAD, "specialist" agents CLEARANCE_MODEL_SPECIALIST. */
-  tier: "lead" | "specialist";
+  /**
+   * Model tier (stretch goal S8 — escalation): "lead" = CLEARANCE_MODEL_LEAD (default claude-opus-5-5),
+   * "specialist" = CLEARANCE_MODEL_SPECIALIST (default claude-sonnet-5-5),
+   * "fast" = CLEARANCE_MODEL_FAST (default claude-haiku-5-5).
+   */
+  tier: "lead" | "specialist" | "fast";
+  /** Brand icon (components/brand-icons.tsx, docs/BRAND.md). */
+  icon: string;
   /** Description the coordinator reads to decide whom to brief (also used in Managed Agents). */
   description: string;
 }
@@ -26,6 +40,7 @@ export interface AgentProfile {
 export const AGENTS: Record<AgentId, AgentProfile> = {
   coordinator: {
     id: "coordinator",
+    icon: "orchestration",
     name: "Associé·e IA de confiance",
     role: "Coordination & synthèse",
     monogram: "AC",
@@ -37,6 +52,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   aiact: {
     id: "aiact",
+    icon: "governance",
     name: "Juriste AI Act",
     role: "Qualification & obligations",
     monogram: "JA",
@@ -48,6 +64,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   privacy: {
     id: "privacy",
+    icon: "dataProtection",
     name: "Expert·e RGPD",
     role: "Données personnelles",
     monogram: "DP",
@@ -59,6 +76,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   security: {
     id: "security",
+    icon: "trustCyber",
     name: "Expert·e Cyber",
     role: "Sécurité IA · DORA · NIS2",
     monogram: "CY",
@@ -70,6 +88,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   cloud: {
     id: "cloud",
+    icon: "sovereignCloud",
     name: "Architecte Cloud",
     role: "Hébergement & souveraineté",
     monogram: "AR",
@@ -81,6 +100,7 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
   },
   auditor: {
     id: "auditor",
+    icon: "audit",
     name: "Auditeur·rice",
     role: "Contre-expertise",
     monogram: "AU",
@@ -90,7 +110,41 @@ export const AGENTS: Record<AgentId, AgentProfile> = {
     description:
       "Relit les conclusions de chaque spécialiste, cherche les erreurs de qualification et les angles morts, et les conteste.",
   },
+  senior: {
+    id: "senior",
+    icon: "keyStakeholder",
+    name: "Associé·e juridique senior",
+    role: "Escalade · haut risque",
+    monogram: "AS",
+    color: "#EC86A3",
+    skill: "ai-act-classification",
+    tier: "lead",
+    description:
+      "Reçoit les qualifications difficiles (haut risque, cas limites) du Juriste AI Act et tranche avec le modèle le plus capable.",
+  },
+  messenger: {
+    id: "messenger",
+    icon: "platform",
+    name: "Messager",
+    role: "Fil Slack #comite-ia",
+    monogram: "MS",
+    color: "#FCA2AE",
+    skill: "clearance-method",
+    tier: "fast",
+    description:
+      "Publie l'avancement de l'instruction dans le canal de l'équipe, en une ligne par étape clé.",
+  },
 };
+
+/** Default model per tier (overridable by env, see .env.example). */
+export const DEFAULT_MODELS = {
+  lead: "claude-opus-5-5",
+  specialist: "claude-sonnet-5-5",
+  fast: "claude-haiku-5-5",
+} as const;
+
+/** Agents that join a run only when their pattern fires (escalation, Slack messenger). */
+export const OPTIONAL_AGENTS: AgentId[] = ["senior", "messenger"];
 
 /** Specialists briefed in parallel by the coordinator, in display order. */
 export const SPECIALISTS: AgentId[] = ["aiact", "privacy", "security", "cloud"];

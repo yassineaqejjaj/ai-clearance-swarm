@@ -68,6 +68,29 @@ export interface Dossier {
   challengesResolved: { challenge: string; resolution: string }[];
   /** Who must sign off (humans stay accountable). */
   humanSignOff: string[];
+  /** S1 — firm voice: "Ce que cela signifie pour vous" (empty when the voice skill is off). */
+  whatThisMeansForYou: string[];
+  /** S9 — outcome of the 3-way vote, attached by the engine (not produced by the model). */
+  vote?: VoteRecord;
+  /** S10 — deep-dive loop results, attached by the engine after dossier.ready. */
+  deepDives?: DeepDive[];
+  /** S1 — which voice wrote the dossier. */
+  voice?: "devoteam" | "neutre";
+}
+
+export interface VoteRecord {
+  question: string;
+  decision: string;
+  rationale: string;
+  ballots: { stance: "prudent" | "equilibre" | "offensif"; position: "OUI" | "NON" | "NUANCE"; rationale: string }[];
+}
+
+export interface DeepDive {
+  iteration: number;
+  question: string;
+  finding: string;
+  /** Agent that investigated. */
+  investigator: AgentId;
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
@@ -113,6 +136,7 @@ export const DOSSIER_JSON_SCHEMA = {
     "costEstimate",
     "challengesResolved",
     "humanSignOff",
+    "whatThisMeansForYou",
   ],
   properties: {
     caseId: str,
@@ -200,6 +224,7 @@ export const DOSSIER_JSON_SCHEMA = {
       },
     },
     humanSignOff: { type: "array", items: str },
+    whatThisMeansForYou: { type: "array", items: str },
   },
 } as const;
 
