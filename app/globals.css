@@ -1,0 +1,399 @@
+@import "tailwindcss";
+
+/* Devoteam 2026 charter (docs/BRAND.md) as Tailwind v4 design tokens. */
+@theme {
+  --font-sans: "Montserrat", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --color-ink: #3c3c3a;
+  --color-ink-soft: #6e6e6b;
+  --color-ink-faint: #9b9b98;
+  --color-paper: #ffffff;
+  --color-mist: #efeeee;
+  --color-mist-deep: #e2e0e0;
+  --color-beige: #efeadc;
+  --color-aqua: #d7ebe7;
+  --color-poppy: #f8485e;
+  --color-poppy-dark: #d93349;
+  --color-poppy-light: #fca2ae;
+  --color-poppy-lighter: #fddade;
+  --color-mint: #5ab891;
+  --color-amber: #fcc354;
+  --color-lagoon: #4a8cca;
+  --color-violet: #63238c;
+  --color-candy: #ec86a3;
+
+  --radius-tile: 8px;
+
+  --animate-caret: caret 1s steps(1) infinite;
+  --animate-rise: rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 320ms ease-out both;
+  --animate-shake: shake 620ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-flash: flash 1600ms ease-out both;
+  --animate-breathe: breathe 2.2s ease-in-out infinite;
+  --animate-slide-in: slide-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-drawer: drawer 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop: pop 520ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes caret {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* Vertical shake + inset ring: neither is clipped by a scrolling column (overflow clips x and y). */
+@keyframes shake {
+  10%,
+  90% {
+    transform: translateY(-1px) scale(1.005);
+  }
+  20%,
+  80% {
+    transform: translateY(2px) scale(1.01);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateY(-3px) scale(1.015);
+  }
+  40%,
+  60% {
+    transform: translateY(3px) scale(1.01);
+  }
+}
+@keyframes flash {
+  0% {
+    box-shadow: inset 0 0 0 4px rgb(248 72 94 / 1);
+  }
+  70% {
+    box-shadow: inset 0 0 0 3px rgb(248 72 94 / 0.6);
+  }
+  100% {
+    box-shadow: inset 0 0 0 3px rgb(248 72 94 / 0);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drawer {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes label-life {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -40%);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%);
+  }
+}
+@keyframes mcp-ping {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  12%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes ring-pulse {
+  0% {
+    box-shadow: inset 0 0 0 3px rgb(248 72 94 / 1);
+  }
+  100% {
+    box-shadow: inset 0 0 0 3px rgb(248 72 94 / 0);
+  }
+}
+@keyframes edge-dash {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-feature-settings: "tnum" 0;
+  }
+  /* Charter weights are Light / Medium / SemiBold: "bolder" inside Light text would resolve to 400. */
+  strong,
+  b {
+    font-weight: 500;
+  }
+  ::selection {
+    background: var(--color-poppy-lighter);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-poppy);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Fixed-height live text: newest lines stay visible at the bottom, older ones fade out at the top. */
+  .live-excerpt {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 42%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 42%);
+  }
+  .fade-right {
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 82%, transparent 100%);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-mist-deep) transparent;
+  }
+
+  .flash-ring {
+    animation:
+      flash 2400ms ease-out both,
+      shake 620ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+
+  .edge-label {
+    animation: label-life 2600ms ease-out both;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+  .mcp-ping {
+    animation: mcp-ping 2600ms ease-out both;
+  }
+  .ring-pulse {
+    animation: ring-pulse 1400ms ease-out both;
+  }
+  .edge-challenge-live {
+    animation: edge-dash 0.6s linear infinite;
+  }
+
+  /* Markdown (lib/markdown.tsx) */
+  .md {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    font-weight: 400;
+    color: var(--color-ink);
+  }
+  .md > * + * {
+    margin-top: 0.7em;
+  }
+  .md h1 {
+    font-size: 1.45em;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+  .md h2 {
+    font-size: 1.12em;
+    font-weight: 500;
+    margin-top: 1.3em;
+  }
+  .md h3,
+  .md h4 {
+    font-size: 1em;
+    font-weight: 600;
+    margin-top: 1.1em;
+  }
+  .md strong {
+    font-weight: 600;
+  }
+  .md em {
+    font-style: italic;
+  }
+  .md code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    background: var(--color-mist);
+    padding: 0.08em 0.35em;
+    border-radius: 4px;
+  }
+  .md ul,
+  .md ol {
+    padding-left: 1.25em;
+  }
+  .md ul {
+    list-style: none;
+  }
+  .md ul > li {
+    position: relative;
+  }
+  .md ul > li::before {
+    content: "";
+    position: absolute;
+    left: -0.95em;
+    top: 0.68em;
+    width: 0.36em;
+    height: 0.36em;
+    border-radius: 999px;
+    background: var(--color-poppy);
+  }
+  .md ol {
+    list-style: decimal;
+  }
+  .md ol > li::marker {
+    color: var(--color-poppy);
+    font-weight: 600;
+  }
+  .md li + li {
+    margin-top: 0.3em;
+  }
+  .md li > ul,
+  .md li > ol {
+    margin-top: 0.3em;
+  }
+  .md hr {
+    border: 0;
+    border-top: 1px solid var(--color-mist-deep);
+    margin: 1.2em 0;
+  }
+  .md blockquote {
+    background: var(--color-beige);
+    border-radius: var(--radius-tile);
+    padding: 0.6em 0.9em;
+  }
+  .md-table {
+    overflow-x: auto;
+  }
+  .md table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92em;
+  }
+  .md th {
+    background: var(--color-poppy);
+    color: #fff;
+    font-weight: 500;
+    text-align: left;
+    padding: 0.45em 0.7em;
+  }
+  .md td {
+    padding: 0.45em 0.7em;
+    border-bottom: 1px solid var(--color-mist);
+    vertical-align: top;
+  }
+  .md-compact {
+    font-size: 0.8125rem;
+    line-height: 1.55;
+  }
+  .md-compact h1 {
+    font-size: 1.3em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .edge-label {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  .mcp-ping {
+    animation: mcp-ping 2600ms linear both !important;
+  }
+}
