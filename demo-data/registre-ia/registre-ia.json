@@ -1,0 +1,227 @@
+{
+  "_note": "Données fictives de démonstration, générées depuis lib/mcp/registry.ts.",
+  "organisation": "Banque Hexagone (fictive)",
+  "inventaire": [
+    {
+      "id": "SIA-01",
+      "name": "Détection de fraude carte (temps réel)",
+      "purpose": "Blocage ou mise en attente des paiements carte suspects.",
+      "qualification": "Hors haut risque : exception « détection de fraude » de l'annexe III 5(b) — risque minimal.",
+      "status": "En production depuis 2022 (v2 validée en comité CIA-2024-07).",
+      "owner": "Direction de la sécurité financière"
+    },
+    {
+      "id": "SIA-02",
+      "name": "Chatbot FAQ client « Hexa »",
+      "purpose": "Réponses aux questions fréquentes sur le site et l'application (aucun conseil personnalisé).",
+      "qualification": "Risque limité : information des personnes qu'elles interagissent avec une IA (AI Act art. 50(1)).",
+      "status": "En production depuis 2025 (CIA-2025-01).",
+      "owner": "Direction de la relation client"
+    },
+    {
+      "id": "SIA-03",
+      "name": "Priorisation des alertes LCB-FT",
+      "purpose": "Classement des alertes de blanchiment pour les analystes conformité ; chaque alerte est revue par un humain.",
+      "qualification": "Hors annexe III tel que décrit (aucune évaluation de solvabilité) — à confirmer à chaque évolution.",
+      "status": "En production depuis 2026 (CIA-2026-02).",
+      "owner": "Direction de la conformité"
+    },
+    {
+      "id": "SIA-04",
+      "name": "Score d'appétence produits",
+      "purpose": "Ciblage marketing des offres d'épargne et d'assurance.",
+      "qualification": "Risque minimal (AI Act) ; profilage au sens du RGPD art. 4(4), droit d'opposition art. 21.",
+      "status": "En production depuis 2025 (CIA-2025-06).",
+      "owner": "Direction marketing",
+      "note": "Catégories de transactions sensibles exclues des variables sur demande du DPO."
+    },
+    {
+      "id": "SIA-05",
+      "name": "Présélection des CV",
+      "purpose": "Tri automatique des candidatures (logiciel d'un éditeur RH).",
+      "qualification": "Haut risque : annexe III point 4(a) (recrutement). Banque déployeur.",
+      "status": "Suspendu (NO-GO, CIA-2025-03).",
+      "owner": "Direction des ressources humaines"
+    },
+    {
+      "id": "SIA-06",
+      "name": "Assistant de code GenAI (DSI)",
+      "purpose": "Complétion et revue de code pour les développeurs internes, sans données clients.",
+      "qualification": "Risque minimal ; maîtrise de l'IA (art. 4).",
+      "status": "En production depuis 2025 (CIA-2025-09).",
+      "owner": "DSI"
+    },
+    {
+      "id": "SIA-07",
+      "name": "Prévision de trésorerie des agences",
+      "purpose": "Prévision des besoins en espèces des agences et automates.",
+      "qualification": "Risque minimal (aucune personne physique évaluée).",
+      "status": "En production depuis 2021.",
+      "owner": "Direction des opérations"
+    },
+    {
+      "id": "SIA-08",
+      "name": "CreditSense",
+      "purpose": "Score de solvabilité 0-1 000 + explication rédigée par un LLM pour le crédit à la consommation.",
+      "qualification": "Présumé haut risque : annexe III 5(b) — qualification en cours d'instruction.",
+      "status": "Prototype ; demande de passage en production soumise au comité IA.",
+      "owner": "Direction crédit aux particuliers / Direction Data & IA"
+    },
+    {
+      "id": "SIA-09",
+      "name": "Copilote Conseiller",
+      "purpose": "Recherche documentaire (RAG), résumés et brouillons d'e-mails pour les conseillers.",
+      "qualification": "Non qualifié à ce stade (cadrage terminé).",
+      "status": "Pilote visé au T1 2027 (40 agences).",
+      "owner": "Direction de la relation client"
+    }
+  ],
+  "decisions_comite": [
+    {
+      "id": "CIA-2024-07",
+      "date": "novembre 2024",
+      "project": "Détection de fraude carte v2",
+      "verdict": "GO",
+      "qualification": "Hors haut risque (exception fraude, annexe III 5(b)).",
+      "conditions": "AIPD mise à jour ; suivi mensuel du taux de faux positifs ; recours client en moins de 48 h."
+    },
+    {
+      "id": "CIA-2025-01",
+      "date": "février 2025",
+      "project": "Chatbot FAQ client « Hexa »",
+      "verdict": "GO sous conditions",
+      "qualification": "Risque limité (art. 50(1)).",
+      "conditions": "Mention « vous échangez avec une IA » ; escalade vers un conseiller ; aucun conseil personnalisé."
+    },
+    {
+      "id": "CIA-2025-03",
+      "date": "avril 2025",
+      "project": "Présélection des CV",
+      "verdict": "NO-GO (suspendu)",
+      "qualification": "Haut risque, annexe III 4(a) ; banque déployeur.",
+      "conditions": "Reprise conditionnée à la documentation de l'éditeur, à des tests de biais et à une AIPD.",
+      "lesson": "Un éditeur incapable de documenter son système bloque le déployeur."
+    },
+    {
+      "id": "CIA-2025-06",
+      "date": "juillet 2025",
+      "project": "Score d'appétence produits",
+      "verdict": "GO sous conditions",
+      "qualification": "Risque minimal (AI Act) ; profilage RGPD.",
+      "conditions": "Exclusion des catégories de transactions santé, dons et jeux d'argent (risque d'inférence art. 9) ; opposition art. 21 effective.",
+      "lesson": "Le DPO a fait retirer les catégories de transactions sensibles : précédent direct pour tout modèle alimenté par la DSP2."
+    },
+    {
+      "id": "CIA-2025-09",
+      "date": "octobre 2025",
+      "project": "Assistant de code GenAI (DSI)",
+      "verdict": "GO",
+      "qualification": "Risque minimal.",
+      "conditions": "Charte d'usage ; aucune donnée client ; formation art. 4 ; fournisseur LLM inscrit au registre DORA avant toute extension.",
+      "lesson": "Le comité a posé la règle : pas de fournisseur LLM en production sans entrée complète au registre d'informations DORA."
+    },
+    {
+      "id": "CIA-2026-02",
+      "date": "mars 2026",
+      "project": "Priorisation des alertes LCB-FT",
+      "verdict": "GO sous conditions",
+      "qualification": "Hors annexe III tel que décrit.",
+      "conditions": "Revue humaine de chaque alerte ; validation par la Direction des risques ; prestataire inscrit au registre DORA."
+    }
+  ],
+  "fournisseurs_dora": [
+    {
+      "ref": "RI-0042",
+      "supplier": "Fournisseur de modèles de fondation (société américaine)",
+      "service": "API de modèles de langage : explications CreditSense (prototype) ; Copilote Conseiller (prévu) ; assistant de code DSI.",
+      "hosting": "Région US par défaut ; avenant région UE en cours de négociation.",
+      "art30": "Clauses DORA art. 30 en attente (audit, localisation des données, assistance en cas d'incident, résiliation).",
+      "exit": "Stratégie de sortie absente (art. 28(8)).",
+      "criticality": "Soutien d'une fonction critique ou importante : à confirmer (octroi de crédit).",
+      "note": "Certification Data Privacy Framework : à vérifier. Liste des sous-traitants ultérieurs non communiquée."
+    },
+    {
+      "ref": "RI-0019",
+      "supplier": "Prestataire d'agrégation de comptes (DSP2)",
+      "service": "Collecte et catégorisation des transactions (12 mois) pour le crédit et le marketing.",
+      "hosting": "France.",
+      "art30": "Clauses art. 30 signées (2024).",
+      "exit": "Stratégie de sortie documentée ; non testée.",
+      "criticality": "Fonction importante."
+    },
+    {
+      "ref": "RI-0007",
+      "supplier": "Opérateur de cloud privé (français)",
+      "service": "Index documentaire, environnements hors production.",
+      "hosting": "France ; qualification SecNumCloud déclarée — à vérifier.",
+      "art30": "Clauses art. 30 signées.",
+      "exit": "Stratégie de sortie testée en 2025.",
+      "criticality": "Fonction importante."
+    },
+    {
+      "ref": "RI-0003",
+      "supplier": "Colocation datacenter (Paris)",
+      "service": "Hébergement du cluster Kubernetes interne (dont le modèle de score CreditSense).",
+      "hosting": "Paris.",
+      "art30": "Clauses art. 30 signées.",
+      "exit": "Plan de bascule sur second site, testé annuellement.",
+      "criticality": "Fonction critique."
+    },
+    {
+      "ref": "RI-0051",
+      "supplier": "Éditeur intégrateur (Copilote Conseiller)",
+      "service": "Intégration RAG et maintenance applicative du copilote.",
+      "hosting": "S'appuie sur RI-0042 (région UE) et RI-0007.",
+      "art30": "Contrat-cadre signé ; clauses art. 30 à compléter.",
+      "exit": "À rédiger.",
+      "criticality": "À évaluer."
+    },
+    {
+      "ref": "RI-0033",
+      "supplier": "Éditeur logiciel RH",
+      "service": "Présélection des CV (suspendue).",
+      "hosting": "UE.",
+      "art30": "Sans objet tant que le service est suspendu.",
+      "exit": "Sans objet.",
+      "criticality": "Non critique."
+    }
+  ],
+  "precedents_cabinet": [
+    {
+      "id": "PREC-C-01",
+      "client": "Assureur mutualiste (fictif)",
+      "year": "2025",
+      "project": "Modèle de tarification de l'assurance santé individuelle",
+      "qualification": "Haut risque, annexe III 5(c) ; assureur fournisseur et déployeur.",
+      "outcome": "GO sous conditions : FRIA (art. 27), tests de biais par tranche d'âge, revue humaine des refus.",
+      "lesson": "Le point 5(c) vise la tarification et l'évaluation des risques en assurance vie et santé : FRIA requise."
+    },
+    {
+      "id": "PREC-C-02",
+      "client": "Établissement de crédit en ligne (fictif)",
+      "year": "2025",
+      "project": "Seuil de refus automatique appliqué au score d'un bureau de crédit externe",
+      "qualification": "Haut risque, annexe III 5(b) ; établissement déployeur (fournisseur = bureau externe).",
+      "outcome": "NO-GO initial, puis GO sous conditions après revue humaine de tous les refus.",
+      "lesson": "Le refus automatique par seuil est une décision fondée exclusivement sur un traitement automatisé (RGPD art. 22(1)) ; selon CJUE C-634/21 SCHUFA (7 déc. 2023), l'établissement du score par le bureau peut lui-même en constituer une lorsque le prêteur s'y fonde de manière déterminante."
+    },
+    {
+      "id": "PREC-C-03",
+      "client": "Banque régionale (fictive)",
+      "year": "2026",
+      "project": "Score de crédit interne « indicatif », suivi par les conseillers à 92 %",
+      "qualification": "Haut risque, annexe III 5(b) ; dérogation art. 6(3) écartée (profilage) ; banque fournisseur et déployeur.",
+      "outcome": "GO sous conditions ; pilote en mode fantôme dans une agence après AIPD (avis du DPO) et FRIA ; tout pilote avec effet sur les clients attend l'évaluation de conformité ou un plan d'essai en conditions réelles (AI Act art. 60, à vérifier).",
+      "lesson": "Quand les conseillers suivent un score à plus de 90 %, instruire l'art. 22 RGPD et l'art. 14 AI Act."
+    },
+    {
+      "id": "PREC-C-04",
+      "client": "Société de financement automobile (fictive)",
+      "year": "2026",
+      "project": "Explications de décisions générées par un LLM américain via API",
+      "qualification": "LLM intégré au système à haut risque ; transferts hors UE (RGPD chapitre V) ; prestataire TIC tiers (DORA art. 28-30).",
+      "outcome": "GO sous conditions : avenant région UE, clauses art. 30 et stratégie de sortie avant production.",
+      "lesson": "Un LLM d'explication n'est pas un accessoire : il entre dans le périmètre du système et du registre DORA."
+    }
+  ]
+}

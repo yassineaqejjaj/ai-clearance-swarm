@@ -7,7 +7,7 @@
  * with a small synonym table and a one-typo tolerance on long words.
  */
 
-import { REGISTRY_TOOLS, type RegistryToolName, type RegistryToolResult } from "./contract";
+import { REGISTRY_TOOLS, type RegistryToolName, type RegistryToolResult } from "./contract.ts";
 
 const MAX_INPUT_CHARS = 300;
 const MAX_OUTPUT_CHARS = 4000;
@@ -70,7 +70,7 @@ interface OrganisationData {
   suppliers: SupplierEntry[];
 }
 
-const BANQUE_HEXAGONE: OrganisationData = {
+export const BANQUE_HEXAGONE: OrganisationData = {
   displayName: "Banque Hexagone (fictive)",
   /** Every word of the alias must be present (exact, no typo tolerance): no cross-client leak. */
   aliases: ["banque hexagone"],
@@ -284,7 +284,7 @@ const BANQUE_HEXAGONE: OrganisationData = {
 
 const ORGANISATIONS: OrganisationData[] = [BANQUE_HEXAGONE];
 
-const CABINET_PRECEDENTS: CabinetPrecedent[] = [
+export const CABINET_PRECEDENTS: CabinetPrecedent[] = [
   {
     id: "PREC-C-01",
     client: "Assureur mutualiste (fictif)",

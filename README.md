@@ -278,6 +278,10 @@ traduite dans [`docs/BRAND.md`](./docs/BRAND.md) :
   (`AGENTS[id].icon`), famille « statut » pour les verdicts ; PNG 256 px dans `public/brand/icons/png/` pour le Word
   et le deck.
 
+## Données de la démo
+
+Toutes les entrées (fiches projet, registre MCP, fiches à coller en direct) sont dans [`demo-data/`](demo-data/README.md).
+
 ## Lancer en local, tout branché (recommandé)
 
 ```bash
