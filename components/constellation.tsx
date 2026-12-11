@@ -1,39 +1,44 @@
 "use client";
 
 /**
- * The agent constellation: coordinator at the top, the four specialists in an arc, the auditor at the
- * bottom. Edges are SVG curves measured from the real container size (ResizeObserver), so pulses and
- * labels stay aligned at 1440×900 as well as 1920×1080. Every `handoff` event sends a pulse along its
- * edge, coloured by kind (brief = target colour, report = grey, challenge = red dashed, revision = green),
- * with its label briefly visible at the edge's midpoint.
+ * The agent constellation, laid out on a grid of rows and reserved LANES so that nothing overlaps:
+ *
+ *   row 1   ·            Coordinateur              ·
+ *   lane 1  [label]   [label]   [label]   [label]          <- coordinator <-> specialists
+ *   row 2   AI Act    RGPD      Cyber     Cloud
+ *   lane 2  [label]   [label]   [label]   [label]          <- specialists <-> auditor / senior
+ *   row 3   Senior        Auditeur·rice          Messager
+ *
+ * Edges are SVG curves measured from the real container size (ResizeObserver). Every handoff sends a
+ * pulse along its edge (brief = target colour, report = grey, challenge = red dashed, revision = green,
+ * escalation = senior colour dashed); its label lives only in the lane cell of the specialist's column,
+ * so labels never cover a card. Edges without a lane cell (coordinator <-> auditor) are narrated by the
+ * ticker. The senior partner joins row 3 on escalation; the messenger posts to #comite-ia.
  */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AGENTS, ROSTER, SPECIALISTS, type AgentId } from "@/lib/agents";
+import { AGENTS, SPECIALISTS, type AgentId } from "@/lib/agents";
 import { stripMarkdown } from "@/lib/markdown";
-import type { AgentState, HandoffEntry, HandoffKind, RunState } from "@/lib/useRun";
-import { BrandIcon, type BrandIconName } from "./brand-icons";
-import { AgentAvatar, StatusPill, STATUS_LABEL, tint } from "./ui";
+import type { AgentState, HandoffEntry, NotifyEntry, RunState } from "@/lib/useRun";
+import { BrandIcon } from "./brand-icons";
+import { AGENT_ICON, AgentDot, StatusPill, STATUS_LABEL, tint } from "./ui";
 
-export const AGENT_ICON: Record<AgentId, BrandIconName> = {
-  coordinator: "orchestration",
-  aiact: "governance",
-  privacy: "dataProtection",
-  security: "trustCyber",
-  cloud: "sovereignCloud",
-  auditor: "audit",
-};
+export { AGENT_ICON };
 
-const KIND_LABEL: Record<HandoffKind, string> = {
+type EdgeKind = HandoffEntry["kind"];
+
+const KIND_LABEL: Record<EdgeKind, string> = {
   brief: "Brief",
   report: "Rapport",
   challenge: "Contestation",
   revision: "Révision",
+  escalation: "Escalade",
 };
 
 const PULSE_MS = 1_150;
 const LIFE_MS = 2_600;
 const EXCERPT_CHARS = 170;
+const LANE_H = 54;
 
 interface Size {
   w: number;
@@ -48,7 +53,7 @@ interface Box extends Point {
   hh: number;
 }
 
-function kindColor(kind: HandoffKind, to: AgentId): string {
+function kindColor(kind: EdgeKind, to: AgentId): string {
   switch (kind) {
     case "brief":
       return AGENTS[to].color;
@@ -58,6 +63,8 @@ function kindColor(kind: HandoffKind, to: AgentId): string {
       return "#F8485E";
     case "revision":
       return "#5AB891";
+    case "escalation":
+      return AGENTS.senior.color;
   }
 }
 
@@ -73,36 +80,59 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
+interface Geometry {
+  boxes: Record<AgentId, Box>;
+  twoRows: boolean;
+  /** Lane bands (y centre) and the four column centres, for the labels. Absent on two rows. */
+  lanes?: { y1: number; y2: number; columns: number[]; columnW: number };
+}
+
 /** Card geometry for a given container size. */
-function layout(size: Size) {
+function layout(size: Size): Geometry {
   const { w, h } = size;
-  // No width floor: a floor wider than the slot makes neighbouring cards overlap on small screens.
-  // Below ~160 px per slot, the specialists are laid out on two staggered rows instead.
-  const twoRows = w / 4 - 12 < 160;
-  const baseCh = h >= 860 ? 220 : h >= 700 ? 174 : 160;
-  const ch = twoRows ? Math.max(120, Math.min(baseCh, Math.floor((h - 36) / 4))) : baseCh;
-  const cw = Math.round(twoRows ? Math.min(252, w / 2 - 16) : Math.min(252, w / 4 - 12));
-  const leadW = Math.round(Math.min(360, twoRows ? w * 0.6 : cw * 1.6));
-  const midY = h / 2;
-  const arc = Math.min(22, h * 0.03);
   const boxes = {} as Record<AgentId, Box>;
-  boxes.coordinator = { x: w / 2, y: ch / 2 + 2, hw: leadW / 2, hh: ch / 2 };
-  boxes.auditor = { x: w / 2, y: h - ch / 2 - 2, hw: leadW / 2, hh: ch / 2 };
+  // Below ~160 px per column, the specialists are laid out on two rows and the lanes are dropped.
+  const twoRows = w / 4 - 12 < 160;
+  if (twoRows) {
+    const gap = 10;
+    const ch = Math.max(118, Math.min(200, Math.floor((h - 3 * gap) / 4)));
+    const cw = Math.round(Math.min(252, w / 2 - 12));
+    const leadW = Math.round(Math.min(360, w * 0.56));
+    const rowY = (r: number) => r * (ch + gap) + ch / 2;
+    boxes.coordinator = { x: w / 2, y: rowY(0), hw: leadW / 2, hh: ch / 2 };
+    SPECIALISTS.forEach((id, i) => {
+      boxes[id] = { x: (w * (2 * (i % 2) + 1)) / 4, y: rowY(i < 2 ? 1 : 2), hw: cw / 2, hh: ch / 2 };
+    });
+    const sideW = Math.round(Math.min(200, w * 0.26));
+    const auditorW = Math.round(Math.min(320, w - 2 * sideW - 24));
+    boxes.auditor = { x: w / 2, y: rowY(3), hw: auditorW / 2, hh: ch / 2 };
+    boxes.senior = { x: sideW / 2, y: rowY(3), hw: sideW / 2, hh: ch / 2 };
+    boxes.messenger = { x: w - sideW / 2, y: rowY(3), hw: sideW / 2, hh: ch / 2 };
+    return { boxes, twoRows };
+  }
+  const ch = Math.max(132, Math.min(236, Math.floor((h - 2 * LANE_H) / 3)));
+  const lane = Math.max(LANE_H, (h - 3 * ch) / 2);
+  const cw = Math.round(Math.min(252, w / 4 - 12));
+  const leadW = Math.round(Math.min(380, cw * 1.6));
+  const columnW = w / 4;
+  const columns = [0, 1, 2, 3].map((i) => columnW * i + columnW / 2);
+  const row = [ch / 2, ch + lane + ch / 2, 2 * ch + 2 * lane + ch / 2];
+  boxes.coordinator = { x: w / 2, y: row[0], hw: leadW / 2, hh: ch / 2 };
   SPECIALISTS.forEach((id, i) => {
-    if (twoRows) {
-      const row = i < 2 ? -1 : 1;
-      const col = i % 2;
-      boxes[id] = { x: (w * (2 * col + 1)) / 4, y: midY + row * (ch / 2 + 6), hw: cw / 2, hh: ch / 2 };
-    } else {
-      const inner = i === 1 || i === 2;
-      boxes[id] = { x: (w * (2 * i + 1)) / 8, y: midY + (inner ? -arc : arc), hw: cw / 2, hh: ch / 2 };
-    }
+    boxes[id] = { x: columns[i], y: row[1], hw: cw / 2, hh: ch / 2 };
   });
-  return { boxes, cw, ch, leadW, twoRows };
+  boxes.auditor = { x: w / 2, y: row[2], hw: leadW / 2, hh: ch / 2 };
+  boxes.senior = { x: columns[0], y: row[2], hw: cw / 2, hh: ch / 2 };
+  boxes.messenger = { x: columns[3], y: row[2], hw: cw / 2, hh: ch / 2 };
+  return {
+    boxes,
+    twoRows,
+    lanes: { y1: ch + lane / 2, y2: 2 * ch + lane + lane / 2, columns, columnW },
+  };
 }
 
 /** Where the segment from a box centre toward `toward` leaves the box (plus a small gap). */
-function exitPoint(box: Box, toward: Point, gap = 8): Point {
+function exitPoint(box: Box, toward: Point, gap = 6): Point {
   const dx = toward.x - box.x;
   const dy = toward.y - box.y;
   if (dx === 0 && dy === 0) return { x: box.x, y: box.y };
@@ -110,13 +140,8 @@ function exitPoint(box: Box, toward: Point, gap = 8): Point {
   return { x: box.x + dx * t, y: box.y + dy * t };
 }
 
-interface EdgeGeometry {
-  d: string;
-  mid: Point;
-}
-
 /** Quadratic curve between two boxes, bowing away from the constellation's vertical axis. */
-function edgeBetween(from: Box, to: Box, centerX: number): EdgeGeometry {
+function edgeBetween(from: Box, to: Box, centerX: number): string {
   const a = exitPoint(from, to);
   const b = exitPoint(to, from);
   const mx = (a.x + b.x) / 2;
@@ -124,7 +149,6 @@ function edgeBetween(from: Box, to: Box, centerX: number): EdgeGeometry {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
-  // Perpendicular offset, signed so the curve bows outward (towards the side the edge is on).
   let nx = -dy / len;
   let ny = dx / len;
   const side = Math.sign(mx - centerX) || 1;
@@ -132,10 +156,22 @@ function edgeBetween(from: Box, to: Box, centerX: number): EdgeGeometry {
     nx = -nx;
     ny = -ny;
   }
-  const bow = Math.abs(mx - centerX) < 4 ? 0 : len * 0.12;
+  const bow = Math.abs(mx - centerX) < 4 || Math.abs(dx) < 4 ? 0 : len * 0.1;
   const c = { x: mx + nx * bow, y: my + ny * bow };
-  const mid = { x: 0.25 * a.x + 0.5 * c.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * c.y + 0.25 * b.y };
-  return { d: `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`, mid };
+  return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${c.x.toFixed(1)} ${c.y.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+}
+
+/** Path a pulse follows. The senior has no direct edge to the coordinator: its report goes via the Juriste. */
+function pulsePath(from: AgentId, to: AgentId, boxes: Record<AgentId, Box>, centerX: number): string | null {
+  const a = boxes[from];
+  const b = boxes[to];
+  if (!a || !b || from === to) return null;
+  const pair = [from, to].sort().join("|");
+  if (pair === "coordinator|senior") {
+    const via = boxes.aiact;
+    return `${edgeBetween(a, via, centerX)} ${edgeBetween(via, b, centerX).replace(/^M/, "L")}`;
+  }
+  return edgeBetween(a, b, centerX);
 }
 
 const BASE_EDGES: [AgentId, AgentId][] = [
@@ -146,31 +182,16 @@ const BASE_EDGES: [AgentId, AgentId][] = [
 
 const pairKey = (a: AgentId, b: AgentId) => [a, b].sort().join("|");
 
-const LABEL_HALF_HEIGHT = 28;
-const isSpecialist = (id: AgentId) => SPECIALISTS.includes(id);
-
-/** Centre point and width of a handoff label (the label is translated by -50% / -50%). */
-function labelAnchor(h: HandoffEntry, boxes: Record<AgentId, Box>, size: Size): { x: number; y: number; width: number } | null {
-  const from = boxes[h.from];
-  const to = boxes[h.to];
-  if (!from || !to || h.from === h.to) return null;
-  const specialistId = isSpecialist(h.from) ? h.from : isSpecialist(h.to) ? h.to : null;
-  const other = specialistId === h.from ? h.to : h.from;
-  let x: number;
-  let y: number;
-  let width: number;
-  if (specialistId && !isSpecialist(other)) {
-    const spec = boxes[specialistId];
-    width = Math.min(260, spec.hw * 2 - 4);
-    x = spec.x;
-    y = boxes[other].y < spec.y ? spec.y - spec.hh - LABEL_HALF_HEIGHT - 6 : spec.y + spec.hh + LABEL_HALF_HEIGHT + 6;
-  } else {
-    width = 260;
-    x = (from.x + to.x) / 2;
-    y = (from.y + to.y) / 2;
-  }
-  const half = width / 2;
-  return { x: Math.min(size.w - half, Math.max(half, x)), y, width };
+/** Lane cell (lane 1 or 2, column 0..3) of a handoff, or null when it has no label slot. */
+function laneCell(h: HandoffEntry): { lane: 1 | 2; column: number } | null {
+  const pair = new Set([h.from, h.to]);
+  const specialist = SPECIALISTS.find((id) => pair.has(id));
+  if (pair.has("senior")) return { lane: 2, column: 0 };
+  if (!specialist) return null;
+  const column = SPECIALISTS.indexOf(specialist);
+  if (pair.has("coordinator")) return { lane: 1, column };
+  if (pair.has("auditor")) return { lane: 2, column };
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -178,9 +199,12 @@ function labelAnchor(h: HandoffEntry, boxes: Record<AgentId, Box>, size: Size): 
 export function Constellation({
   run,
   onOpenAgent,
+  onOpenChannel,
 }: {
   run: RunState;
   onOpenAgent: (agent: AgentId) => void;
+  /** Click on the messenger card: show the #comite-ia feed. */
+  onOpenChannel?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
@@ -225,22 +249,35 @@ export function Constellation({
   }, []);
 
   const geometry = useMemo(() => (size.w > 0 ? layout(size) : null), [size]);
+  const seniorJoined = run.roster.includes("senior") || run.escalations.length > 0;
+  const messengerOn = run.roster.includes("messenger") || run.notifications.length > 0;
+  const escalationEnabled = run.request?.options?.escalation !== false;
 
   const edges = useMemo(() => {
-    if (!geometry) return new Map<string, EdgeGeometry>();
-    const map = new Map<string, EdgeGeometry>();
-    for (const [a, b] of BASE_EDGES) map.set(pairKey(a, b), edgeBetween(geometry.boxes[a], geometry.boxes[b], size.w / 2));
+    const map = new Map<string, string>();
+    if (!geometry) return map;
+    const list: [AgentId, AgentId][] = seniorJoined ? [...BASE_EDGES, ["aiact", "senior"]] : BASE_EDGES;
+    for (const [a, b] of list) map.set(pairKey(a, b), edgeBetween(geometry.boxes[a], geometry.boxes[b], size.w / 2));
     return map;
-  }, [geometry, size.w]);
+  }, [geometry, size.w, seniorJoined]);
 
-  // Latest active handoff per edge drives the edge highlight and the label.
+  // Latest active handoff per edge drives the edge highlight.
   const activeByEdge = useMemo(() => {
     const map = new Map<string, HandoffEntry>();
     for (const h of active) map.set(pairKey(h.from, h.to), h);
     return map;
   }, [active]);
 
-  // The auditor's own card tells the adversarial story: how many conclusions it is contesting.
+  // Latest active handoff per lane cell drives the label (one label per cell: no overlap possible).
+  const labels = useMemo(() => {
+    const map = new Map<string, { h: HandoffEntry; lane: 1 | 2; column: number }>();
+    for (const h of active) {
+      const cell = laneCell(h);
+      if (cell) map.set(`${cell.lane}:${cell.column}`, { h, ...cell });
+    }
+    return [...map.values()];
+  }, [active]);
+
   const auditorChallenges = useMemo(() => {
     const total = run.challenges.length;
     const open = run.challenges.filter((c) => !c.resolved).length;
@@ -250,92 +287,127 @@ export function Constellation({
   const briefs = useMemo(() => {
     const map = new Map<AgentId, string>();
     for (const b of run.plan?.briefs ?? []) map.set(b.agent, b.brief);
+    const escalation = run.escalations.at(-1);
+    if (escalation) map.set(escalation.to, escalation.reason);
     return map;
-  }, [run.plan]);
+  }, [run.plan, run.escalations]);
+
+  const cardIds: AgentId[] = ["coordinator", ...SPECIALISTS, "auditor"];
 
   return (
-    <div ref={containerRef} className="relative h-full min-h-[540px] w-full" aria-label="Constellation des agents">
+    <div ref={containerRef} className="relative h-full min-h-[480px] w-full" aria-label="Constellation des agents">
       {geometry && (
         <>
           <svg className="pointer-events-none absolute inset-0" width={size.w} height={size.h} aria-hidden="true">
-            {BASE_EDGES.map(([a, b]) => {
-              const key = pairKey(a, b);
-              const edge = edges.get(key);
-              if (!edge) return null;
+            {[...edges.entries()].map(([key, d]) => {
               const hot = activeByEdge.get(key);
-              const color = hot ? kindColor(hot.kind, hot.to) : "#E2E0E0";
-              const dashed = hot?.kind === "challenge";
+              const escalationEdge = key === pairKey("aiact", "senior");
+              const color = hot ? kindColor(hot.kind, hot.to) : escalationEdge ? tint(AGENTS.senior.color, 0.7) : "#E2E0E0";
+              const dashed = hot?.kind === "challenge" || hot?.kind === "escalation" || escalationEdge;
               return (
                 <path
                   key={key}
-                  d={edge.d}
+                  d={d}
                   fill="none"
                   stroke={color}
                   strokeWidth={hot ? 2.5 : 1.5}
                   strokeDasharray={dashed ? "7 5" : undefined}
                   strokeLinecap="round"
-                  className={dashed && !reducedMotion ? "edge-challenge-live" : undefined}
+                  data-testid={escalationEdge ? "escalation-edge" : undefined}
+                  className={dashed && hot && !reducedMotion ? "edge-challenge-live" : undefined}
                   style={{ transition: "stroke 300ms ease, stroke-width 300ms ease" }}
                 />
               );
             })}
             {!reducedMotion &&
               active.map((h) => {
-                const fromBox = geometry.boxes[h.from];
-                const toBox = geometry.boxes[h.to];
-                if (!fromBox || !toBox || h.from === h.to) return null;
-                const path = edgeBetween(fromBox, toBox, size.w / 2).d;
+                const path = pulsePath(h.from, h.to, geometry.boxes, size.w / 2);
+                if (!path) return null;
                 return <Pulse key={h.id} path={path} color={kindColor(h.kind, h.to)} />;
               })}
           </svg>
 
-          {/* Edge labels (HTML for crisp wrapping), anchored next to the specialist end of the edge so
-              simultaneous labels (four briefs, four reports) sit side by side instead of piling up. */}
-          {/* On two rows there is no free space around the cards: the ticker carries the handoff labels. */}
-          {(geometry.twoRows ? [] : [...activeByEdge.values()]).map((h) => {
-            const anchor = labelAnchor(h, geometry.boxes, size);
-            if (!anchor) return null;
-            const color = kindColor(h.kind, h.to);
-            return (
-              <div
-                key={h.id}
-                className="edge-label pointer-events-none absolute z-20 rounded-[8px] border bg-white px-2.5 py-1.5"
-                style={{ left: anchor.x, top: anchor.y, width: anchor.width, borderColor: tint(color, 0.7) }}
-              >
-                <span className="block truncate text-[11px] font-semibold tracking-wide uppercase" style={{ color: h.kind === "report" ? "#6E6E6B" : "#3C3C3A" }}>
-                  <span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full align-middle" style={{ background: color }} />
-                  {KIND_LABEL[h.kind]} · {AGENTS[h.from].monogram} → {AGENTS[h.to].monogram}
-                </span>
-                <span className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-ink">{h.label}</span>
-              </div>
-            );
-          })}
+          {/* Lane labels: one cell per (lane, column), between two card rows — never over a card. */}
+          {geometry.lanes
+            ? labels.map(({ h, lane, column }) => {
+                const lanes = geometry.lanes!;
+                const color = kindColor(h.kind, h.to);
+                const width = lanes.columnW - 10;
+                return (
+                  <div
+                    key={h.id}
+                    className="edge-label pointer-events-none absolute z-20 rounded-[8px] bg-white px-2.5 py-1"
+                    style={{
+                      left: lanes.columns[column],
+                      top: lane === 1 ? lanes.y1 : lanes.y2,
+                      width,
+                      boxShadow: `inset 0 0 0 1.5px ${tint(color, 0.75)}`,
+                    }}
+                  >
+                    <span className="flex items-center gap-1.5 truncate text-[10.5px] font-medium tracking-wide text-ink-soft uppercase">
+                      <span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+                      <span className="truncate">
+                        {KIND_LABEL[h.kind]} · {AGENTS[h.from].monogram} → {AGENTS[h.to].monogram}
+                      </span>
+                    </span>
+                    <span className="block truncate text-[12px] leading-snug text-ink">{h.label}</span>
+                  </div>
+                );
+              })
+            : null}
 
-          {ROSTER.map((id) => {
+          {cardIds.map((id) => {
             const box = geometry.boxes[id];
             const agent = run.agents[id];
             if (!box || !agent) return null;
             return (
-              <div
-                key={id}
-                className="absolute z-10"
-                style={{ left: box.x - box.hw, top: box.y - box.hh, width: box.hw * 2, height: box.hh * 2 }}
-              >
+              <Slot key={id} box={box}>
                 <AgentCard
                   agent={agent}
                   brief={briefs.get(id)}
                   lead={id === "coordinator" || id === "auditor"}
-                  showIcon={box.hw * 2 >= 228}
                   narrow={box.hw * 2 < 190}
                   contestOpen={id === "auditor" ? auditorChallenges.open : 0}
                   contestTotal={id === "auditor" ? auditorChallenges.total : 0}
                   onOpen={onOpenAgent}
                 />
-              </div>
+              </Slot>
             );
           })}
+
+          <Slot box={geometry.boxes.senior}>
+            {seniorJoined ? (
+              <div className="h-full animate-pop" data-testid="senior-card">
+                <AgentCard
+                  agent={run.agents.senior}
+                  brief={briefs.get("senior")}
+                  lead={false}
+                  narrow={geometry.boxes.senior.hw * 2 < 190}
+                  contestOpen={0}
+                  contestTotal={0}
+                  onOpen={onOpenAgent}
+                />
+              </div>
+            ) : escalationEnabled ? (
+              <GhostCard agent="senior" hint="Rejoint l'essaim si la qualification est à haut risque (escalade)." />
+            ) : null}
+          </Slot>
+
+          {messengerOn ? (
+            <Slot box={geometry.boxes.messenger}>
+              <MessengerCard agent={run.agents.messenger} notifications={run.notifications} onOpen={onOpenChannel} />
+            </Slot>
+          ) : null}
         </>
       )}
+    </div>
+  );
+}
+
+function Slot({ box, children }: { box: Box; children: React.ReactNode }) {
+  return (
+    <div className="absolute z-10" style={{ left: box.x - box.hw, top: box.y - box.hh, width: box.hw * 2, height: box.hh * 2 }}>
+      {children}
     </div>
   );
 }
@@ -366,10 +438,6 @@ function Pulse({ path, color }: { path: string; color: string }) {
   };
   return (
     <g ref={groupRef}>
-      <circle r={13} fill={color} opacity={0.22}>
-        <animateMotion {...motion} />
-        <animate attributeName="opacity" values="0.22;0.22;0" keyTimes="0;0.8;1" dur={`${LIFE_MS}ms`} begin="indefinite" fill="freeze" />
-      </circle>
       <circle r={6} fill={color}>
         <animateMotion {...motion} />
         <animate attributeName="opacity" values="1;1;0" keyTimes="0;0.85;1" dur={`${LIFE_MS}ms`} begin="indefinite" fill="freeze" />
@@ -395,13 +463,23 @@ const IDLE_HINT: Record<AgentId, string> = {
   security: "Attend le brief du coordinateur.",
   cloud: "Attend le brief du coordinateur.",
   auditor: "Interviendra quand les quatre rapports seront remis.",
+  senior: "Rejoint l'essaim en cas d'escalade.",
+  messenger: "Publie l'avancement dans #comite-ia.",
 };
+
+/** Card surface per state: Light Grey tile at rest, white with a Red Poppy outline when active. */
+function cardSurface(agent: AgentState, contesting: boolean): { bg: string; ring: string } {
+  const live = agent.status === "working" || agent.status === "revising";
+  if (agent.status === "challenged" || contesting) return { bg: "#FDDADE", ring: "#F8485E" };
+  if (live) return { bg: "#FFFFFF", ring: "#3C3C3A" };
+  if (agent.status === "briefed") return { bg: "#FFFFFF", ring: "#E2E0E0" };
+  return { bg: "#EFEEEE", ring: "transparent" };
+}
 
 const AgentCard = memo(function AgentCard({
   agent,
   brief,
   lead,
-  showIcon,
   narrow,
   contestOpen,
   contestTotal,
@@ -410,7 +488,6 @@ const AgentCard = memo(function AgentCard({
   agent: AgentState;
   brief?: string;
   lead: boolean;
-  showIcon: boolean;
   narrow: boolean;
   /** Auditor only: contestations still open / emitted in total. */
   contestOpen: number;
@@ -422,13 +499,7 @@ const AgentCard = memo(function AgentCard({
   const challenged = agent.status === "challenged";
   const excerpt = agent.text ? excerptOf(agent.text) : "";
   const placeholder =
-    agent.status === "idle"
-      ? IDLE_HINT[agent.id]
-      : brief
-        ? `Brief : ${brief}`
-        : live
-          ? "Analyse en cours…"
-          : IDLE_HINT[agent.id];
+    agent.status === "idle" ? IDLE_HINT[agent.id] : brief ? `Brief : ${brief}` : live ? "Analyse en cours…" : IDLE_HINT[agent.id];
   const contesting = contestOpen > 0;
   const statusLabel =
     agent.id === "coordinator" && agent.status === "waiting"
@@ -438,40 +509,41 @@ const AgentCard = memo(function AgentCard({
         : contestTotal > 0
           ? `Contre-expertise close · ${contestTotal}/${contestTotal}`
           : undefined;
-
-  const borderColor = challenged || contesting
-    ? "#F8485E"
-    : live
-      ? profile.color
-      : agent.status === "done"
-        ? tint("#5AB891", 0.6)
-        : "#EFEEEE";
+  const surface = cardSurface(agent, contesting);
+  const voice = agent.skills.find((s) => /voix/i.test(s));
 
   return (
     <button
       type="button"
       onClick={() => onOpen(agent.id)}
+      data-agent={agent.id}
+      data-status={agent.status}
       aria-label={`${profile.name}, ${statusLabel ?? STATUS_LABEL[agent.status]}. Ouvrir l'analyse complète.`}
-      className={`group flex h-full w-full flex-col rounded-[12px] border-2 p-3 text-left transition-colors duration-300 ${
-        challenged ? "bg-[#FFF5F6]" : "bg-white"
-      } hover:bg-[#FAFAFA]`}
-      style={{ borderColor }}
+      className={`relative flex h-full w-full flex-col rounded-[8px] p-3 text-left transition-colors duration-300 hover:brightness-[0.98] ${
+        challenged ? "flash-ring" : ""
+      }`}
+      style={{ background: surface.bg, boxShadow: `inset 0 0 0 2px ${surface.ring}` }}
     >
-      <span className="flex items-center gap-2.5">
-        <AgentAvatar agent={agent.id} size={lead ? 34 : 30} />
+      <span className="flex items-start gap-2.5">
+        <BrandIcon name={AGENT_ICON[agent.id]} size={lead ? 34 : 30} tone={live || challenged || contesting ? "red" : "grey"} className="shrink-0" />
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[13px] leading-tight font-semibold text-ink">{profile.name}</span>
-          {narrow ? null : <span className="block truncate text-[11px] leading-tight text-ink-soft">{profile.role}</span>}
+          <span className="flex items-center gap-1.5">
+            <AgentDot agent={agent.id} size={7} />
+            <span className="line-clamp-2 text-[13px] leading-tight font-medium text-ink">{profile.name}</span>
+          </span>
+          {narrow ? null : <span className="block truncate text-[11px] leading-tight font-light text-ink">{profile.role}</span>}
         </span>
-        {showIcon ? (
-          <BrandIcon name={AGENT_ICON[agent.id]} size={24} tone={live || challenged ? "red" : "grey"} className="shrink-0" />
-        ) : null}
       </span>
 
-      <span className="mt-2 flex items-center gap-1.5">
+      <span className="mt-2 flex flex-wrap items-center gap-1.5">
         <StatusPill status={contesting ? "challenged" : agent.status} label={statusLabel} pulse={contesting} />
         {agent.outputs > 1 && agent.id !== "coordinator" ? (
-          <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-medium text-ink-soft">v{agent.outputs}</span>
+          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-ink">v{agent.outputs}</span>
+        ) : null}
+        {voice ? (
+          <span className="inline-flex h-6 items-center rounded-full bg-poppy-lighter px-2 text-[10.5px] font-medium text-ink" title={voice}>
+            Voix Devoteam
+          </span>
         ) : null}
       </span>
 
@@ -479,21 +551,95 @@ const AgentCard = memo(function AgentCard({
         {excerpt ? (
           <span className="block">
             {excerpt}
-            {live ? <span aria-hidden="true" className="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[2px] animate-caret" style={{ background: profile.color }} /> : null}
+            {live ? <span aria-hidden="true" className="ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[2px] animate-caret bg-poppy" /> : null}
           </span>
         ) : (
-          <span className="block text-ink-soft italic">{placeholder}</span>
+          <span className="block font-light text-ink-soft italic">{placeholder}</span>
         )}
       </span>
 
       <span className="mt-1.5 flex h-4 items-center gap-1.5 text-[11.5px] text-ink-soft">
-        {agent.tool ? (
-          <>
-            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: profile.color }} />
-            <span className="truncate">{agent.tool}</span>
-          </>
+        {agent.tool ? <span className="truncate">{agent.tool}</span> : <span className="truncate opacity-60">{agent.note ?? ""}</span>}
+      </span>
+
+      {agent.mcpCalls > 0 ? (
+        // Re-mounted on every registry call: the "MCP" chip pops then fades (the pulse on the calling agent).
+        <span
+          key={agent.mcpCalls}
+          aria-hidden="true"
+          className="mcp-ping pointer-events-none absolute -top-2.5 right-2 inline-flex h-5 items-center rounded-full bg-poppy px-2 text-[10px] font-medium tracking-wide text-white"
+        >
+          Registre IA · MCP
+        </span>
+      ) : null}
+    </button>
+  );
+});
+
+function GhostCard({ agent, hint }: { agent: AgentId; hint: string }) {
+  const profile = AGENTS[agent];
+  return (
+    <div className="flex h-full w-full flex-col rounded-[8px] p-3 opacity-60" style={{ boxShadow: "inset 0 0 0 1.5px #E2E0E0" }} aria-hidden="true">
+      <span className="flex items-start gap-2.5">
+        <BrandIcon name={AGENT_ICON[agent]} size={28} tone="grey" />
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[13px] leading-tight font-medium text-ink">{profile.name}</span>
+          <span className="block truncate text-[11px] font-light text-ink">{profile.role}</span>
+        </span>
+      </span>
+      <span className="mt-auto text-[12px] leading-snug font-light text-ink">{hint}</span>
+    </div>
+  );
+}
+
+const MessengerCard = memo(function MessengerCard({
+  agent,
+  notifications,
+  onOpen,
+}: {
+  agent: AgentState;
+  notifications: NotifyEntry[];
+  onOpen?: () => void;
+}) {
+  const last = notifications.at(-1);
+  const live = agent.status === "working";
+  const delivered = notifications.filter((n) => n.delivered).length;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-agent="messenger"
+      aria-label={`Messager : ${notifications.length} message(s) dans #comite-ia. Afficher le fil.`}
+      className="flex h-full w-full flex-col rounded-[8px] p-3 text-left transition-colors duration-300"
+      style={{ background: live ? "#FFFFFF" : "#EFEEEE", boxShadow: `inset 0 0 0 2px ${live ? "#3C3C3A" : "transparent"}` }}
+    >
+      <span className="flex items-start gap-2.5">
+        <BrandIcon name={AGENT_ICON.messenger} size={30} tone={live ? "red" : "grey"} className="shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5">
+            <AgentDot agent="messenger" size={7} />
+            <span className="truncate text-[13px] leading-tight font-medium text-ink">{AGENTS.messenger.name}</span>
+          </span>
+          <span className="block truncate text-[11px] leading-tight font-light text-ink">
+            #comite-ia · {notifications.length} message{notifications.length > 1 ? "s" : ""}
+          </span>
+        </span>
+      </span>
+      <span className="mt-2 flex items-center gap-1.5">
+        <StatusPill status={live ? "working" : notifications.length ? "waiting" : "idle"} label={live ? "Rédige" : notifications.length ? "En veille" : "En attente"} />
+        {notifications.length ? (
+          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-ink">
+            {delivered ? `Slack · ${delivered} livré${delivered > 1 ? "s" : ""}` : "Aperçu"}
+          </span>
+        ) : null}
+      </span>
+      <span className="live-excerpt mt-2 min-h-0 flex-1 text-[12.5px] leading-[1.4] text-ink">
+        {last ? (
+          <span key={last.id} className="block animate-fade">
+            {last.text}
+          </span>
         ) : (
-          <span className="truncate opacity-60">{agent.note ?? ""}</span>
+          <span className="block font-light text-ink-soft italic">{IDLE_HINT.messenger}</span>
         )}
       </span>
     </button>

@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CASES, CUSTOM_CASE_ID, ORGANISATION, findCase } from "@/lib/cases";
-import { clearMemory, getMemory } from "@/lib/memory";
-import type { EngineId, RunRequest } from "@/lib/protocol";
+import { clearCabinetMemory, clearMemory, getRunMemory } from "@/lib/memory";
+import type { EngineId, RunOptions, RunRequest } from "@/lib/protocol";
 import { useRun } from "@/lib/useRun";
 import { DossierView, type SectionSignOff, type SignOffMap } from "./dossier-view";
 import { Lobby } from "./lobby";
@@ -17,11 +17,20 @@ import { WarRoom } from "./war-room";
 
 export type EngineChoice = EngineId | "auto";
 
+/** Presenter toggles for the stretch goals (sent as RunRequest.options). */
+export type RunToggles = Required<RunOptions>;
+
+export const DEFAULT_TOGGLES: RunToggles = { firmVoice: true, vote: true, escalation: true, deepDive: true };
+
 export interface Settings {
   engine: EngineChoice;
   speed: number;
   accessCode: string;
+  options: RunToggles;
 }
+
+/** Memory scope a presenter can reset: one organisation, the firm-wide lessons, or everything. */
+export type MemoryResetTarget = { scope: "organisation"; organisation: string } | { scope: "cabinet" } | { scope: "all" };
 
 export interface EnginesInfo {
   engines: EngineId[];
@@ -69,6 +78,24 @@ function parseEngine(value: string | null): EngineChoice | null {
   return value === "auto" || value === "replay" || value === "direct" || value === "managed" ? value : null;
 }
 
+/** URL toggles: &voice=0 &vote=0 &escalation=0 &deepdive=0 (also "false" / "off"; anything else keeps the default). */
+function parseToggles(params: URLSearchParams): RunToggles {
+  const flag = (...names: string[]) => {
+    for (const name of names) {
+      const value = params.get(name)?.toLowerCase();
+      if (value === "0" || value === "false" || value === "off" || value === "non") return false;
+      if (value === "1" || value === "true" || value === "on" || value === "oui") return true;
+    }
+    return true;
+  };
+  return {
+    firmVoice: flag("voice", "firmVoice"),
+    vote: flag("vote"),
+    escalation: flag("escalation", "escalade"),
+    deepDive: flag("deepdive", "deepDive"),
+  };
+}
+
 export function stageCaseFor(request: RunRequest | undefined, fallbackId: string): StageCase {
   const id = request?.caseId ?? fallbackId;
   const known = findCase(id);
@@ -99,7 +126,7 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
   const [view, setView] = useState<View>("lobby");
   const [selectedCase, setSelectedCase] = useState<string>(CASES[0].id);
   const [custom, setCustom] = useState<CustomDraft>({ sheet: "", organisation: "" });
-  const [settings, setSettings] = useState<Settings>({ engine: "auto", speed: 1, accessCode: "" });
+  const [settings, setSettings] = useState<Settings>({ engine: "auto", speed: 1, accessCode: "", options: DEFAULT_TOGGLES });
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [enginesError, setEnginesError] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -160,7 +187,8 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
         // A custom sheet cannot be replayed: let the server pick the live engine.
         engine: isCustom && s.engine === "replay" ? "auto" : s.engine,
         speed: s.speed,
-        memory: organisation ? [...getMemory(organisation)] : [],
+        memory: getRunMemory(organisation),
+        options: { ...s.options },
         ...(s.accessCode ? { accessCode: s.accessCode } : {}),
         ...(isCustom ? { customSheet: draft?.sheet.trim() ?? "", customOrganisation: organisation } : {}),
       };
@@ -170,7 +198,7 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
     [start, settings],
   );
 
-  // URL parameters: ?case=creditsense&autostart=1&speed=4&engine=replay -------------------------
+  // URL parameters: ?case=creditsense&autostart=1&speed=4&engine=replay&voice=0&vote=0 ------------
   useEffect(() => {
     if (bootstrapped.current) return;
     bootstrapped.current = true;
@@ -183,6 +211,7 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
       engine: engineParam ?? "auto",
       speed: Number.isFinite(speedParam) && speedParam > 0 ? speedParam : 1,
       accessCode: code,
+      options: parseToggles(params),
     };
     setSettings(next);
     const caseId = caseParam && findCase(caseParam) ? caseParam : CASES[0].id;
@@ -194,7 +223,8 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
           caseId,
           engine: next.engine,
           speed: next.speed,
-          memory: [...getMemory(findCase(caseId)?.organisation ?? ORGANISATION)],
+          memory: getRunMemory(findCase(caseId)?.organisation ?? ORGANISATION),
+          options: { ...next.options },
           ...(next.accessCode ? { accessCode: next.accessCode } : {}),
         };
         start(request);
@@ -207,14 +237,23 @@ export function ClearanceApp({ brandName }: { brandName: string }) {
     setSettings((current) => {
       const next = { ...current, ...patch };
       if (patch.accessCode !== undefined) writeAccessCode(patch.accessCode);
+      if (patch.options) next.options = { ...current.options, ...patch.options };
       return next;
     });
   }, []);
 
   const resetMemory = useCallback(
-    (organisation?: string) => {
-      clearMemory(organisation);
-      notify({ tone: "info", title: "Mémoire réinitialisée", body: "L'équipe repart d'une page blanche." });
+    (target: MemoryResetTarget) => {
+      if (target.scope === "organisation") {
+        clearMemory(target.organisation);
+        notify({ tone: "info", title: "Mémoire de l'organisation effacée", body: target.organisation });
+      } else if (target.scope === "cabinet") {
+        clearCabinetMemory();
+        notify({ tone: "info", title: "Leçons du cabinet effacées", body: "Les autres clients ne bénéficient plus de ces leçons." });
+      } else {
+        clearMemory();
+        notify({ tone: "info", title: "Mémoire réinitialisée", body: "L'équipe repart d'une page blanche." });
+      }
     },
     [notify],
   );

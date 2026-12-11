@@ -31,11 +31,11 @@ function FlipStrip({ before, after }: { before: string; after: string }) {
   return (
     <div
       data-testid="flip-strip"
-      className="mb-3 animate-pop rounded-[10px] bg-poppy px-4 py-3 text-white"
+      className="mb-3 animate-pop rounded-[8px] bg-poppy px-4 py-3 text-white"
     >
-      <p className="text-[11px] font-semibold tracking-[0.14em] uppercase opacity-90">L&apos;auditeur a requalifié le système</p>
+      <p className="text-[11px] font-medium tracking-[0.14em] uppercase">L&apos;auditeur a requalifié le système</p>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-[26px] leading-tight font-semibold 2xl:text-[32px]">
-        <s className="font-normal opacity-80">{before}</s>
+        <s className="font-light">{before}</s>
         <span aria-hidden="true">→</span>
         <span className="uppercase">{after}</span>
       </p>
@@ -85,16 +85,16 @@ export function VerdictBanner({ verdicts, final }: { verdicts: VerdictEntry[]; f
         {announcement}
       </p>
       {!current ? (
-        <div className="rounded-[12px] bg-mist px-5 py-5">
-          <p className="text-[11px] font-medium tracking-[0.14em] text-ink-soft uppercase">Verdict provisoire</p>
-          <p className="mt-2 animate-shimmer text-2xl font-light text-ink-soft">Qualification en cours…</p>
+        <div className="rounded-[8px] bg-mist px-5 py-5">
+          <p className="text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Verdict provisoire</p>
+          <p className="mt-2 animate-shimmer text-2xl font-light text-ink">Qualification en cours…</p>
           <div className="mt-4 h-1.5 rounded-full bg-white" />
-          <p className="mt-3 text-xs text-ink-soft">Le verdict apparaît dès le premier rapport de spécialiste.</p>
+          <p className="mt-3 text-xs font-light text-ink">Le verdict apparaît dès le premier rapport de spécialiste.</p>
         </div>
       ) : (
         <div
           key={flips}
-          className={`rounded-[12px] px-5 py-4 ${flips > 0 ? "flash-ring" : "animate-fade"}`}
+          className={`rounded-[8px] px-5 py-4 ${flips > 0 ? "flash-ring" : "animate-fade"}`}
           style={{ background: cardBackground(current.riskClass, current.verdict) }}
         >
           {flips > 0 && previous ? (
@@ -108,27 +108,26 @@ export function VerdictBanner({ verdicts, final }: { verdicts: VerdictEntry[]; f
               {final ? "Verdict du dossier" : "Verdict provisoire"}
             </p>
             {flips > 0 ? (
-              <span className="rounded-full bg-poppy px-3 py-0.5 text-xs font-semibold tracking-wide text-white uppercase">
+              <span className="rounded-full bg-poppy px-3 py-0.5 text-xs font-medium tracking-wide text-white uppercase">
                 Requalifié
               </span>
             ) : null}
           </div>
           <div className="mt-2 flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full"
-              style={{ background: VERDICT_COLOR[current.verdict] }}
-            >
-              <BrandIcon name={VERDICT_ICON[current.verdict]} size={24} tone={current.verdict === "GO_SOUS_CONDITIONS" ? "grey" : "white"} />
-            </span>
+            <BrandIcon
+              name={VERDICT_ICON[current.verdict]}
+              size={44}
+              tone={current.verdict === "NO_GO" ? "red" : "grey"}
+              className="shrink-0"
+            />
             <div className="min-w-0">
               <p className="text-[22px] leading-tight font-semibold whitespace-nowrap text-ink 2xl:text-[28px]">
                 {VERDICT_LABEL[current.verdict]}
               </p>
-              <p className="flex flex-wrap items-baseline gap-x-2 text-lg leading-snug font-semibold text-ink">
+              <p className="flex flex-wrap items-baseline gap-x-2 text-lg leading-snug font-medium text-ink">
                 {RISK_LABEL[current.riskClass]}
                 {previous && previous.riskClass !== current.riskClass ? (
-                  <span className="text-sm font-normal text-ink-soft">
+                  <span className="text-sm font-light text-ink">
                     avant : <s>{RISK_LABEL[previous.riskClass]}</s>
                   </span>
                 ) : null}

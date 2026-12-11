@@ -1,11 +1,12 @@
 /**
  * Small shared UI primitives: functional glyphs (controls only — identity icons come from the brand
- * library in brand-icons.tsx), avatar, status pills, badges and the brand lockup.
+ * library in brand-icons.tsx), agent marks, status pills, badges, tiles, band cards and the brand lockup.
  * No hooks: usable from server and client components.
  */
 
 import type { ReactNode, SVGProps } from "react";
 import { AGENTS, type AgentId } from "@/lib/agents";
+import { BrandIcon, type BrandIconName } from "./brand-icons";
 import type { RiskClass, Verdict } from "@/lib/dossier";
 import type { AgentStatus, EngineId, Severity } from "@/lib/protocol";
 
@@ -116,24 +117,17 @@ export function Glyph({
 // Agent identity
 // ---------------------------------------------------------------------------------------------
 
-export function AgentAvatar({ agent, size = 32 }: { agent: AgentId; size?: number }) {
-  const profile = AGENTS[agent];
-  const light = agent === "cloud"; // Intense Fire is too light for white text
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-wide select-none"
-      style={{
-        width: size,
-        height: size,
-        background: profile.color,
-        color: light ? "#3C3C3A" : "#FFFFFF",
-        fontSize: Math.round(size * 0.36),
-      }}
-    >
-      {profile.monogram}
-    </span>
-  );
+/** Brand icon of each agent (docs/BRAND.md, AGENTS[id].icon). */
+export const AGENT_ICON = Object.fromEntries(
+  (Object.keys(AGENTS) as AgentId[]).map((id) => [id, AGENTS[id].icon as BrandIconName]),
+) as Record<AgentId, BrandIconName>;
+
+/**
+ * Agent identity mark: the agent's ringed brand icon (grey, red when active), never on a filled shape.
+ * The agent's accent colour appears only as a small legend dot (see AgentDot).
+ */
+export function AgentAvatar({ agent, size = 32, active = false }: { agent: AgentId; size?: number; active?: boolean }) {
+  return <BrandIcon name={AGENT_ICON[agent]} size={size} tone={active ? "red" : "grey"} className="shrink-0" />;
 }
 
 export function AgentDot({ agent, size = 8 }: { agent: AgentId; size?: number }) {
@@ -239,7 +233,7 @@ export function BrandLockup({ brandName, compact = false }: { brandName: string;
   const isDevoteam = brandName.trim().toLowerCase() === "devoteam";
   return (
     <span className="inline-flex items-center gap-3 whitespace-nowrap">
-      <span className={`${compact ? "text-lg" : "text-xl"} font-semibold tracking-tight text-ink`}>
+      <span className={`${compact ? "text-lg" : "text-xl"} font-medium tracking-tight text-ink`}>
         AI <span className="text-poppy">Clearance</span>
       </span>
       <span aria-hidden="true" className="h-5 w-px bg-mist-deep" />
@@ -286,3 +280,72 @@ export function formatUsd(value: number): string {
     maximumFractionDigits: 2,
   }).format(value);
 }
+
+/** Brand charter: every generated deliverable carries this label (EU AI Act spirit, art. 50). */
+export const AI_LABEL = "Généré par IA — à valider par des experts humains";
+
+export function AiLabel({ className = "" }: { className?: string }) {
+  return (
+    <span className={`inline-flex h-6 items-center rounded-full bg-mist px-2.5 text-[11px] font-medium text-ink ${className}`}>
+      {AI_LABEL}
+    </span>
+  );
+}
+
+/** Poppy Lighter pill with Dark Grey Medium text (brand pills). */
+export function Pill({ children, className = "", title, testId }: { children: ReactNode; className?: string; title?: string; testId?: string }) {
+  return (
+    <span
+      title={title}
+      data-testid={testId}
+      className={`inline-flex h-6 items-center gap-1.5 rounded-full bg-poppy-lighter px-2.5 text-[11px] font-medium whitespace-nowrap text-ink ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Stat tile: Light Grey tile, value SemiBold Red Poppy, label Light Dark Grey. */
+export function StatTile({ value, label, className = "" }: { value: ReactNode; label: ReactNode; className?: string }) {
+  return (
+    <div className={`rounded-[8px] bg-mist px-4 py-3.5 ${className}`}>
+      <p className="text-2xl leading-tight font-semibold text-poppy tabular">{value}</p>
+      <p className="mt-0.5 text-xs font-light text-ink">{label}</p>
+    </div>
+  );
+}
+
+/** White card with a Red Poppy header band (white uppercase Medium label), optional brand icon in white. */
+export function BandCard({
+  label,
+  icon,
+  right,
+  children,
+  className = "",
+  bodyClassName = "px-6 py-5",
+  testId,
+}: {
+  label: ReactNode;
+  icon?: BrandIconName;
+  right?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  testId?: string;
+}) {
+  return (
+    <section data-testid={testId} className={`overflow-hidden rounded-[8px] border border-mist bg-white ${className}`}>
+      <div className="flex min-h-[44px] items-center justify-between gap-4 bg-poppy px-6 py-2">
+        <h2 className="text-[12px] leading-none font-medium tracking-[0.14em] text-white uppercase">{label}</h2>
+        <span className="flex items-center gap-3">
+          {right}
+          {icon ? <BrandIcon name={icon} size={26} tone="white" /> : null}
+        </span>
+      </div>
+      <div className={bodyClassName}>{children}</div>
+    </section>
+  );
+}
+
+/** Table header cell: Red Poppy row, white Medium text (use inside <tr className="bg-poppy">). */
+export const TH = "px-3 py-2 text-left font-medium text-white";

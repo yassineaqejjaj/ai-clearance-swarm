@@ -4,14 +4,14 @@ import { AGENTS } from "@/lib/agents";
 import { formatClock, type TimelineEntry } from "@/lib/useRun";
 import { AgentDot } from "./ui";
 
-const KIND_WORD = { brief: "brief", report: "rapport", challenge: "contestation", revision: "révision" } as const;
+const KIND_WORD = { brief: "brief", report: "rapport", challenge: "contestation", revision: "révision", escalation: "escalade" } as const;
 
 /** Bottom ticker: the last 8 narration / handoff lines, newest first. */
 export function Ticker({ timeline }: { timeline: TimelineEntry[] }) {
   const items = timeline.slice(-8).reverse();
   return (
     <footer className="flex h-12 shrink-0 items-center gap-4 border-t border-mist bg-white px-6" aria-label="Fil de l'essaim">
-      <span className="shrink-0 text-[11px] font-medium tracking-[0.14em] text-ink-soft uppercase">Fil de l&apos;essaim</span>
+      <span className="shrink-0 text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Fil de l&apos;essaim</span>
       <ol className="fade-right flex min-w-0 flex-1 items-center gap-2 overflow-hidden" aria-live="off">
         {items.length === 0 ? <li className="text-xs text-ink-faint">En attente des premiers échanges…</li> : null}
         {items.map((entry, index) => (

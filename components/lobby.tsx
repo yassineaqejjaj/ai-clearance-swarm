@@ -5,10 +5,10 @@ import { BrandIcon } from "./brand-icons";
 import { ROSTER, AGENTS } from "@/lib/agents";
 import { CASES, CUSTOM_CASE_ID, CUSTOM_SHEET_MAX_CHARS, ORGANISATION, findCase } from "@/lib/cases";
 import { Markdown } from "@/lib/markdown";
-import { useOrganisationMemory } from "@/lib/memory";
-import type { CustomDraft, EnginesInfo, Settings } from "./clearance-app";
+import { useCabinetMemory, useOrganisationMemory } from "@/lib/memory";
+import type { CustomDraft, EnginesInfo, MemoryResetTarget, Settings } from "./clearance-app";
 import { SettingsPopover } from "./settings-popover";
-import { AgentAvatar, BrandLockup, ENGINE_LABEL, Glyph, SectionLabel } from "./ui";
+import { AI_LABEL, AgentAvatar, AgentDot, BrandLockup, ENGINE_LABEL, Glyph, SectionLabel } from "./ui";
 
 const MIN_SHEET = 200;
 
@@ -36,13 +36,21 @@ export function Lobby({
   engines: EnginesInfo | null;
   enginesError: boolean;
   liveAvailable: boolean;
-  onResetMemory: (organisation?: string) => void;
+  onResetMemory: (target: MemoryResetTarget) => void;
   onLaunch: () => void;
 }) {
   const isCustom = selectedCase === CUSTOM_CASE_ID;
   const kase = findCase(selectedCase);
   const organisation = isCustom ? custom.organisation.trim() || "Votre organisation" : (kase?.organisation ?? ORGANISATION);
   const memory = useOrganisationMemory(organisation);
+  const cabinet = useCabinetMemory();
+  const toggles = settings.options;
+  const offToggles = [
+    !toggles.firmVoice && "voix Devoteam",
+    !toggles.vote && "vote",
+    !toggles.escalation && "escalade",
+    !toggles.deepDive && "approfondissements",
+  ].filter(Boolean) as string[];
 
   const sheetLength = custom.sheet.trim().length;
   const customProblem = !isCustom
@@ -69,18 +77,18 @@ export function Lobby({
       <header className="mx-auto flex w-full max-w-[1440px] 2xl:max-w-[1680px] items-center justify-between px-10 pt-6 pb-0">
         <BrandLockup brandName={brandName} />
         <div className="flex items-center gap-3">
-          <span className="hidden text-xs text-ink-soft lg:inline">Données fictives · aucune donnée client</span>
+          <span className="hidden text-xs font-light text-ink lg:inline">Données fictives · aucune donnée client</span>
           <SettingsPopover
             settings={settings}
             onChange={onSettingsChange}
             engines={engines}
             enginesError={enginesError}
-            onResetMemory={() => onResetMemory()}
+            onResetMemory={onResetMemory}
           />
         </div>
       </header>
 
-      <main data-testid="lobby" className="mx-auto grid w-full max-w-[1440px] 2xl:max-w-[1680px] flex-1 grid-cols-1 gap-12 px-10 pt-6 pb-8 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+      <main data-testid="lobby" className="mx-auto grid w-full max-w-[1440px] 2xl:max-w-[1680px] flex-1 grid-cols-1 gap-12 px-10 pt-5 pb-4 xl:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
         {/* Left: pitch, organisation, cases, launch */}
         <section className="flex min-w-0 flex-col" aria-labelledby="hero-title">
           <p className="inline-flex w-fit items-center gap-2 rounded-full bg-poppy-lighter px-3 py-1 text-xs font-medium text-ink">
@@ -88,59 +96,70 @@ export function Lobby({
           </p>
           <h1
             id="hero-title"
-            className="mt-4 text-[clamp(2.75rem,4.4vw,4.25rem)] leading-[1.04] font-light tracking-[-0.02em] text-ink 2xl:text-[88px]"
+            className="mt-4 text-[clamp(2.5rem,3.9vw,4.25rem)] leading-[1.04] font-light tracking-[-0.02em] text-ink 2xl:text-[88px]"
           >
             De 3 semaines
             <br />à <span className="font-semibold text-poppy">4 minutes.</span>
           </h1>
-          <p className="mt-4 max-w-[640px] text-lg leading-relaxed font-light text-ink">
+          <p className="mt-3 max-w-[640px] text-[17px] leading-relaxed font-light text-ink">
             Un essaim d&apos;agents Claude — juriste AI Act, expert·e RGPD, cyber, architecte cloud et un auditeur
             qui conteste — instruit le projet et rédige le dossier de décision. L&apos;humain valide au lieu de rédiger.
           </p>
 
-          <div className="mt-5 flex items-center gap-1.5" aria-label="L'équipe">
-            {ROSTER.map((id) => (
-              <span key={id} title={`${AGENTS[id].name} — ${AGENTS[id].role}`}>
-                <AgentAvatar agent={id} size={30} />
-              </span>
-            ))}
-            <span className="ml-3 text-sm text-ink-soft">6 agents · AI Act · RGPD · DORA / NIS2 · souveraineté</span>
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2" aria-label="L'équipe">
+            <span className="flex items-center gap-2">
+              {ROSTER.map((id) => (
+                <span key={id} title={`${AGENTS[id].name} — ${AGENTS[id].role}`} className="relative">
+                  <AgentAvatar agent={id} size={34} />
+                  <span className="absolute -right-0.5 -bottom-0.5">
+                    <AgentDot agent={id} size={7} />
+                  </span>
+                </span>
+              ))}
+              <span aria-hidden="true" className="mx-1 h-6 w-px bg-mist-deep" />
+              {(["senior", "messenger"] as const).map((id) => (
+                <span key={id} title={`${AGENTS[id].name} — ${AGENTS[id].role}`} className="relative">
+                  <AgentAvatar agent={id} size={34} />
+                  <span className="absolute -right-0.5 -bottom-0.5">
+                    <AgentDot agent={id} size={7} />
+                  </span>
+                </span>
+              ))}
+            </span>
+            <span className="text-sm font-light text-ink">
+              6 agents + associé·e senior en escalade + messager Slack · AI Act · RGPD · DORA / NIS2 · souveraineté
+            </span>
           </div>
 
           {/* Organisation */}
-          <div className="mt-6 flex items-center gap-4 rounded-[10px] bg-mist px-5 py-4">
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-[8px] bg-mist px-5 py-3.5">
             <BrandIcon name="financialServices" size={40} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-base font-medium">{organisation}</p>
-              <p className="text-xs text-ink-soft">
+              <p className="text-xs font-light text-ink">
                 {isCustom ? "Organisation de la fiche personnalisée" : "Banque de détail · données fictives"}
               </p>
             </div>
-            <span
-              className="inline-flex h-8 items-center gap-2 rounded-full px-3 text-xs font-medium whitespace-nowrap"
-              style={{ background: memory.length ? "#FDDADE" : "#FFFFFF" }}
-              aria-live="polite"
-            >
-              <BrandIcon name="dataHouse" size={18} tone={memory.length ? "red" : "grey"} />
-              {memory.length
-                ? `${memory.length} fait${memory.length > 1 ? "s" : ""} mémorisé${memory.length > 1 ? "s" : ""}`
-                : "Aucune mémoire"}
-            </span>
-            {memory.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onResetMemory(organisation)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-ink-soft hover:bg-white hover:text-ink"
-                title="Oublier ce que l'équipe a appris sur cette organisation"
-              >
-                <Glyph name="undo" size={14} />
-                Réinitialiser
-              </button>
-            )}
+            <div className="flex basis-full flex-wrap items-center gap-2 pl-14" aria-live="polite" data-testid="lobby-memory">
+              <MemoryChip
+                count={memory.length}
+                label={memory.length ? `${memory.length} fait${memory.length > 1 ? "s" : ""} · organisation` : "Aucun fait · organisation"}
+                onReset={memory.length ? () => onResetMemory({ scope: "organisation", organisation }) : undefined}
+                resetTitle="Oublier ce que l'équipe a appris sur cette organisation"
+                testId="lobby-memory-organisation"
+              />
+              <MemoryChip
+                count={cabinet.length}
+                label={cabinet.length ? `${cabinet.length} leçon${cabinet.length > 1 ? "s" : ""} · cabinet` : "Aucune leçon · cabinet"}
+                onReset={cabinet.length ? () => onResetMemory({ scope: "cabinet" }) : undefined}
+                resetTitle="Oublier les leçons transverses du cabinet (tous clients)"
+                testId="lobby-memory-cabinet"
+              />
+            </div>
           </div>
 
           {/* Cases */}
-          <div className="mt-6">
+          <div className="mt-5">
             <SectionLabel>Projet à instruire</SectionLabel>
             <div role="radiogroup" aria-label="Projet à instruire" className="mt-3 grid grid-cols-3 gap-3">
               {CASES.map((c) => (
@@ -165,7 +184,7 @@ export function Lobby({
           </div>
 
           {/* Launch */}
-          <div className="mt-6 flex flex-wrap items-center gap-5">
+          <div className="mt-5 flex flex-wrap items-center gap-5">
             <button
               type="button"
               onClick={onLaunch}
@@ -176,12 +195,13 @@ export function Lobby({
               Lancer l&apos;analyse
               <Glyph name="arrow" size={22} className="transition-transform group-enabled:group-hover:translate-x-1" />
             </button>
-            <div className="text-sm text-ink-soft">
+            <div className="text-sm font-light text-ink">
               {customProblem ? (
                 <span className="text-ink">{customProblem}</span>
               ) : (
                 <>
                   <span className="block">{engineSummary}</span>
+                  {offToggles.length ? <span className="block">Désactivés : {offToggles.join(", ")}</span> : null}
                   {enginesError ? (
                     <span className="block font-medium text-[#8A5A00]" data-testid="engines-error">
                       Serveur injoignable : rejeu uniquement
@@ -202,17 +222,62 @@ export function Lobby({
             <CustomSheetEditor draft={custom} onChange={onCustomChange} disabled={!liveAvailable} />
           ) : (
             <>
-              <SectionLabel right={<span className="text-xs text-ink-soft">Fiche reçue par le comité IA</span>}>
+              <SectionLabel right={<span className="text-xs font-light text-ink">Fiche reçue par le comité IA</span>}>
                 Fiche projet
               </SectionLabel>
-              <div className="scroll-thin mt-3 max-h-[calc(100dvh-172px)] min-h-[420px] flex-1 overflow-y-auto rounded-[10px] bg-mist px-7 py-6">
+              <div className="scroll-thin mt-3 max-h-[calc(100dvh-190px)] min-h-[420px] flex-1 overflow-y-auto rounded-[8px] bg-mist px-7 py-6">
                 {kase ? <Markdown source={kase.sheet} /> : null}
               </div>
             </>
           )}
         </section>
       </main>
+      <footer className="mx-auto flex w-full max-w-[1440px] items-center justify-between gap-6 px-10 pb-5 text-xs font-light text-ink 2xl:max-w-[1680px]">
+        <span>
+          Devoteam <span aria-hidden="true">|</span> Building Agents of Change
+        </span>
+        <span>{AI_LABEL} · données fictives</span>
+      </footer>
     </div>
+  );
+}
+
+function MemoryChip({
+  count,
+  label,
+  onReset,
+  resetTitle,
+  testId,
+}: {
+  count: number;
+  label: string;
+  onReset?: () => void;
+  resetTitle: string;
+  testId: string;
+}) {
+  return (
+    <span
+      data-testid={testId}
+      data-count={count}
+      className="inline-flex h-8 items-center gap-1.5 rounded-full pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-ink"
+      style={{ background: count ? "#FDDADE" : "#FFFFFF" }}
+    >
+      <BrandIcon name="dataHouse" size={18} tone={count ? "red" : "grey"} />
+      {label}
+      {onReset ? (
+        <button
+          type="button"
+          onClick={onReset}
+          title={resetTitle}
+          aria-label={resetTitle}
+          className="inline-flex size-6 items-center justify-center rounded-full hover:bg-white"
+        >
+          <Glyph name="undo" size={13} />
+        </button>
+      ) : (
+        <span className="w-1.5" />
+      )}
+    </span>
   );
 }
 
@@ -238,12 +303,12 @@ function CaseCard({
       aria-checked={selected}
       onClick={onSelect}
       disabled={disabled}
-      className={`flex h-[164px] flex-col rounded-[10px] border-2 p-4 text-left transition-colors ${
-        selected ? "border-poppy bg-white" : "border-transparent bg-mist hover:bg-mist-deep"
+      className={`flex min-h-[150px] flex-col rounded-[8px] p-4 text-left transition-colors ${
+        selected ? "bg-white shadow-[inset_0_0_0_2px_#F8485E]" : "bg-mist hover:bg-mist-deep"
       } disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-mist`}
     >
       <span className="flex items-center justify-between gap-2">
-        <span className="text-base font-semibold text-ink">{title}</span>
+        <span className="text-base font-medium text-ink">{title}</span>
         <span
           aria-hidden="true"
           className={`flex size-5 items-center justify-center rounded-full border-2 ${
@@ -253,8 +318,8 @@ function CaseCard({
           {selected ? <Glyph name="check" size={12} strokeWidth={3} /> : null}
         </span>
       </span>
-      <span className="mt-2 line-clamp-4 text-[13px] leading-snug text-ink">{tagline}</span>
-      <span className="mt-auto pt-2 text-xs font-medium text-ink-soft">{footer}</span>
+      <span className="mt-2 text-[13px] leading-snug font-light text-ink">{tagline}</span>
+      <span className="mt-auto pt-2 text-xs font-light text-ink">{footer}</span>
     </button>
   );
 }
@@ -297,7 +362,7 @@ function CustomSheetEditor({
       </SectionLabel>
 
       <p className="mt-3 rounded-[8px] bg-beige px-4 py-2.5 text-xs leading-relaxed text-ink">
-        <strong className="font-semibold">Attention :</strong> ne collez aucune donnée confidentielle (C2) ou secrète
+        <strong className="font-medium">Attention :</strong> ne collez aucune donnée confidentielle (C2) ou secrète
         (C3), ni donnée personnelle réelle. La fiche est envoyée aux modèles Claude pour analyse.
       </p>
 

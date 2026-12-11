@@ -12,9 +12,6 @@ function bad(status: number, message: string) {
 }
 
 export async function POST(req: Request) {
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return bad(413, "Dossier trop volumineux (1 Mo maximum).");
-
   let raw: string | null;
   try {
     raw = await readLimited(req, MAX_BODY_BYTES);

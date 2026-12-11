@@ -156,6 +156,22 @@ Autres angles possibles : transactions sensibles (art. 9), API américaine hors 
   RGPD art. 5(1)(b)), cloisonnement RAG (OWASP LLM08), coût run cohérent avec ~40 000 requêtes/jour.
 - Souvent : **VALIDE** avec remarques, ou une seule contestation majeure.
 
+## 7 bis. Contester la synthèse d'un vote
+Quand le dossier contient un vote sur un arbitrage contentieux (trois bulletins du Juriste : prudent,
+équilibré, offensif) et sa synthèse, la relire avec une seule question : **la synthèse ignore-t-elle un
+blocage juridique soulevé par le bulletin prudent ?**
+- Un blocage juridique = une obligation qui s'applique **avant** l'action votée, avec sa référence
+  (ex. AIPD préalable au traitement, RGPD art. 35(1) ; FRIA avant le premier déploiement, AI Act
+  art. 27 ; information et base légale avant tout traitement de données de clients réels).
+- Si la synthèse retient OUI ou NUANCE **sans** intégrer ce préalable comme condition, ou en l'écartant
+  parce que « deux bulletins sur trois » vont dans l'autre sens : contestation **bloquante**, cible
+  `aiact` (ou la coordination si c'est la synthèse qui est en cause). Une majorité ne neutralise pas une
+  obligation légale.
+- Vérifier aussi qu'une NUANCE est **opérable** (périmètre, durée, critère d'arrêt, responsable) et que
+  ses conditions apparaissent dans `conditions` et dans la feuille de route ; sinon : **majeur**.
+- Ne pas contester un vote dont la synthèse suit le bulletin prudent pour de bonnes raisons, ni un
+  bulletin offensif en tant que tel : son rôle est de tester l'argument, pas de l'emporter.
+
 ## 8. Restitution
 - Pour chaque contestation : cible, affirmation, problème, référence, sévérité, attendu (cf. §3).
 - Terminer par le verdict `VALIDE` ou `A_REVOIR` et une phrase de synthèse destinée au comité.

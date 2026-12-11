@@ -2,6 +2,7 @@ import type { EngineContext, EngineId, RunRequest } from "../protocol";
 import { runReplay } from "./replay";
 import { runDirect } from "./direct";
 import { runManaged } from "./managed";
+import { settleMessenger, withMessenger } from "../notify";
 
 export function hasApiKey(): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -47,8 +48,22 @@ export async function runEngine(engine: EngineId, ctx: EngineContext): Promise<v
     case "replay":
       return runReplay(ctx);
     case "direct":
-      return runDirect(ctx);
+      return withMessengerRun(ctx, runDirect);
     case "managed":
-      return runManaged(ctx);
+      return withMessengerRun(ctx, runManaged);
+  }
+}
+
+/**
+ * Live engines run with the Messager (S6, lib/notify.ts) following the run. The replay is not wrapped:
+ * it scripts its own notify events. Pending Slack lines are flushed (bounded) before the stream closes,
+ * whether the engine completed or threw.
+ */
+async function withMessengerRun(ctx: EngineContext, run: (ctx: EngineContext) => Promise<void>): Promise<void> {
+  const wrapped = withMessenger(ctx);
+  try {
+    await run(wrapped);
+  } finally {
+    await settleMessenger(wrapped);
   }
 }

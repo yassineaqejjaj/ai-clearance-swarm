@@ -2,16 +2,21 @@
  * REPLAY engine: the zero-dependency, never-fails stage demo.
  *
  * Plays a pre-written recording (lib/replay/*) through the exact same RunEvent contract as the live
- * engines: parallel fan-out with concurrent streaming, tool lines, challenges, the verdict flip, the
- * dossier and the memory. No network, no API key. Honours the abort signal and a speed multiplier.
+ * engines: parallel fan-out with concurrent streaming, tool lines, registry (MCP) calls, challenges,
+ * the verdict flip, escalation, vote, dossier, deep dives, memory (both scopes) and the Messager's
+ * channel lines. No network, no API key. Honours the abort signal, a speed multiplier and the presenter
+ * toggles (RunRequest.options).
+ *
+ * The replay is NOT wrapped by lib/notify.ts: recordings script their own notify events.
  */
 
-import { ROSTER } from "../agents";
+import { isAgentId, ROSTER } from "../agents";
 import { findCase } from "../cases";
-import type { EngineContext, MemoryItem, RunEvent } from "../protocol";
+import { CABINET_FILE, organisationFile } from "../memory-tool";
+import type { EngineContext, MemoryItem, RunEvent, RunOptions } from "../protocol";
 import { COPILOT_RECORDING } from "../replay/copilot";
 import { CREDITSENSE_RECORDING } from "../replay/creditsense";
-import type { Recording, ReplayStep } from "../replay/types";
+import { NOTIFY_CHANNEL, type Recording, type ReplayContext, type ReplayStep } from "../replay/types";
 
 const RECORDINGS: Record<string, Recording> = {
   [CREDITSENSE_RECORDING.caseId]: CREDITSENSE_RECORDING,
@@ -27,6 +32,16 @@ const METRICS_EVERY_MS = 1_500;
 
 const MIN_SPEED = 0.25;
 const MAX_SPEED = 20;
+
+/** Same bounds as the API (app/api/run/route.ts). */
+const MAX_MEMORY_ITEMS = 40;
+const MAX_KEY_CHARS = 100;
+const MAX_FACT_CHARS = 400;
+const MAX_SOURCE_CHARS = 200;
+/** Time the Messager "writes" a line before it is posted (speed 1). */
+const NOTIFY_WRITE_MS = 700;
+/** Pause between the two memory "view" commands at the start of a run (speed 1). */
+const MEMORY_VIEW_MS = 650;
 
 class ReplayAborted extends Error {
   constructor() {
@@ -101,30 +116,62 @@ function headlineOf(text: string): string {
   return flat.length <= 220 ? flat : `${flat.slice(0, 219).trimEnd()}…`;
 }
 
+function clip(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/** Defensive copy of the browser's memory: well-formed items only, bounded, scope always set. */
 function validMemory(items: unknown): MemoryItem[] {
   if (!Array.isArray(items)) return [];
-  return items.filter(
-    (m): m is MemoryItem =>
-      !!m &&
-      typeof m === "object" &&
-      typeof (m as MemoryItem).key === "string" &&
-      typeof (m as MemoryItem).fact === "string" &&
-      typeof (m as MemoryItem).source === "string" &&
-      ROSTER.includes((m as MemoryItem).agent),
-  );
+  const out: MemoryItem[] = [];
+  for (const raw of items) {
+    if (out.length >= MAX_MEMORY_ITEMS) break;
+    if (!raw || typeof raw !== "object") continue;
+    const m = raw as Record<string, unknown>;
+    const key = clip(m.key, MAX_KEY_CHARS);
+    const fact = clip(m.fact, MAX_FACT_CHARS);
+    const source = clip(m.source, MAX_SOURCE_CHARS);
+    if (!key || !fact || !source || !isAgentId(m.agent)) continue;
+    out.push({ key, fact, source, agent: m.agent, scope: m.scope === "cabinet" ? "cabinet" : "organisation" });
+  }
+  return out;
+}
+
+function resolveOptions(options: RunOptions | undefined): Required<RunOptions> {
+  const o: RunOptions = options && typeof options === "object" ? options : {};
+  return {
+    firmVoice: o.firmVoice !== false,
+    vote: o.vote !== false,
+    deepDive: o.deepDive !== false,
+    escalation: o.escalation !== false,
+  };
+}
+
+const ALL_ON: Required<RunOptions> = { firmVoice: true, vote: true, deepDive: true, escalation: true };
+
+function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
+  return `${n} ${n > 1 ? pluralForm : singular}`;
 }
 
 /** Sums the weights the run will actually play (branches resolved), to normalise usage. */
-function measure(steps: ReplayStep[], hasMemory: boolean, acc = { input: 0, output: 0, chars: 0 }) {
+function measure(steps: ReplayStep[], ctx: ReplayContext, acc = { input: 0, output: 0, chars: 0 }) {
   for (const step of steps) {
     if (step.kind === "usage") {
       acc.input += step.input;
       acc.output += step.output ?? 0;
     } else if (step.kind === "stream") acc.chars += step.text.length;
-    else if (step.kind === "parallel") for (const t of step.tracks) measure(t, hasMemory, acc);
-    else if (step.kind === "branch") measure(hasMemory ? step.withMemory : step.withoutMemory, hasMemory, acc);
+    else if (step.kind === "parallel") for (const t of step.tracks) measure(t, ctx, acc);
+    else if (step.kind === "branch") measure(hasOrganisationMemory(ctx) ? step.withMemory : step.withoutMemory, ctx, acc);
+    else if (step.kind === "dynamic") measure(step.build(ctx), ctx, acc);
   }
   return acc;
+}
+
+function hasOrganisationMemory(ctx: ReplayContext): boolean {
+  return ctx.memory.some((m) => m.scope !== "cabinet");
 }
 
 export async function runReplay(ctx: EngineContext): Promise<void> {
@@ -150,17 +197,25 @@ export async function runReplay(ctx: EngineContext): Promise<void> {
 
   const speed = clampSpeed(request.speed);
   const memory = validMemory(request.memory);
-  const hasMemory = memory.length > 0;
-  const plan = measure(recording.steps, hasMemory);
-  const { inputTokens: totalIn, outputTokens: totalOut } = recording.totals;
+  const runCtx: ReplayContext = { memory, options: resolveOptions(request.options) };
+  const orgFile = organisationFile(kase.organisation);
 
   // Usage simulation ---------------------------------------------------------------------------
+  // The recording's totals describe a full run (every option on); a run with stages switched off
+  // ends proportionally lower.
+  const plan = measure(recording.steps, runCtx);
+  const full = measure(recording.steps, { ...runCtx, options: ALL_ON });
+  const ratio = (part: number, whole: number) => (whole > 0 ? Math.min(1, part / whole) : 1);
+  const share = plan.output > 0 ? STREAM_OUTPUT_SHARE : 1;
+  const totalIn = recording.totals.inputTokens * ratio(plan.input, full.input);
+  const totalOut =
+    recording.totals.outputTokens * (share * ratio(plan.chars, full.chars) + (1 - share) * ratio(plan.output, full.output));
+
   const used = { input: 0, output: 0, chars: 0 };
   const metrics = (final = false): RunEvent => {
     const inFrac = final ? 1 : plan.input > 0 ? used.input / plan.input : 1;
     const streamFrac = final ? 1 : plan.chars > 0 ? used.chars / plan.chars : 1;
     const outFrac = final ? 1 : plan.output > 0 ? used.output / plan.output : 1;
-    const share = plan.output > 0 ? STREAM_OUTPUT_SHARE : 1;
     const inputTokens = Math.round(totalIn * inFrac);
     const outputTokens = Math.round(totalOut * (share * streamFrac + (1 - share) * outFrac));
     const costUsd = Math.round(((inputTokens * PRICE_INPUT + outputTokens * PRICE_OUTPUT) / 1e6) * 10_000) / 10_000;
@@ -171,6 +226,48 @@ export async function runReplay(ctx: EngineContext): Promise<void> {
   const streamed = new Map<string, string>();
   let streamCounter = 0;
   const pause = (ms: number) => sleep(ms / speed, signal);
+
+  // The Messager's lines are delivered in order, beside the run (never blocking a track).
+  let notifyQueue: Promise<void> = Promise.resolve();
+  const postLine = (text: string) => {
+    notifyQueue = notifyQueue.then(async () => {
+      emit({ type: "agent.status", agent: "messenger", status: "working", note: "Rédige la ligne d'avancement" });
+      await pause(NOTIFY_WRITE_MS);
+      emit({ type: "notify", channel: NOTIFY_CHANNEL, text, delivered: false });
+      emit({ type: "agent.status", agent: "messenger", status: "waiting" });
+    });
+    // Marks every link as handled: an abort must never surface as an unhandled rejection.
+    notifyQueue.catch(() => undefined);
+  };
+
+  const recallMemory = async (extraLog?: string) => {
+    emit({ type: "memory.tool", agent: "coordinator", command: "view", path: orgFile });
+    await pause(MEMORY_VIEW_MS);
+    emit({ type: "memory.tool", agent: "coordinator", command: "view", path: CABINET_FILE });
+    await pause(MEMORY_VIEW_MS);
+    if (!memory.length) {
+      emit({
+        type: "log",
+        level: "info",
+        message: `Mémoire vide : premier dossier instruit pour ${kase.organisation}, aucune leçon du cabinet.`,
+        agent: "coordinator",
+      });
+      return;
+    }
+    const cabinet = memory.filter((m) => m.scope === "cabinet").length;
+    const org = memory.length - cabinet;
+    emit({ type: "memory.recalled", items: memory });
+    emit({
+      type: "log",
+      level: "info",
+      message: `L'équipe se souvient : ${plural(org, "fait")} sur ${kase.organisation}, ${plural(
+        cabinet,
+        "leçon",
+      )} du cabinet.`,
+      agent: "coordinator",
+    });
+    if (extraLog && org > 0) emit({ type: "log", level: "info", message: extraLog });
+  };
 
   const play = async (steps: ReplayStep[]): Promise<void> => {
     for (const step of steps) {
@@ -205,20 +302,16 @@ export async function runReplay(ctx: EngineContext): Promise<void> {
           await Promise.all(step.tracks.map((track) => play(track)));
           break;
         case "recall":
-          if (hasMemory) {
-            emit({ type: "memory.recalled", items: memory });
-            emit({
-              type: "log",
-              level: "info",
-              message: `L'équipe se souvient : ${memory.length} fait${memory.length > 1 ? "s" : ""} déjà établi${
-                memory.length > 1 ? "s" : ""
-              } pour ${kase.organisation}.`,
-            });
-            if (step.extraLog) emit({ type: "log", level: "info", message: step.extraLog });
-          }
+          await recallMemory(step.extraLog);
           break;
         case "branch":
-          await play(hasMemory ? step.withMemory : step.withoutMemory);
+          await play(hasOrganisationMemory(runCtx) ? step.withMemory : step.withoutMemory);
+          break;
+        case "dynamic":
+          await play(step.build(runCtx));
+          break;
+        case "notify":
+          postLine(step.text);
           break;
       }
     }
@@ -231,13 +324,16 @@ export async function runReplay(ctx: EngineContext): Promise<void> {
     caseId: kase.id,
     caseTitle: kase.title,
     organisation: kase.organisation,
-    roster: ROSTER,
+    // Same roster as the live engines: the Messager follows every run, the senior joins on escalation.
+    roster: [...ROSTER, "messenger"],
     startedAt,
   });
 
   const ticker = setInterval(() => emit(metrics()), METRICS_EVERY_MS / speed);
   try {
     await play(recording.steps);
+    await notifyQueue;
+    emit({ type: "agent.status", agent: "messenger", status: "done" });
     emit(metrics(true));
     emit({ type: "run.completed", elapsedMs: Date.now() - startedAt });
   } catch (error) {

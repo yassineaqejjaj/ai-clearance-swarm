@@ -10,10 +10,19 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { ROSTER, type AgentId } from "./agents";
-import type { Dossier, RiskClass, Verdict } from "./dossier";
+import { AGENTS, ROSTER, SPECIALISTS, type AgentId } from "./agents";
+import type { DeepDive, Dossier, RiskClass, Verdict } from "./dossier";
 import { rememberFacts } from "./memory";
-import type { AgentStatus, Challenge, EngineId, MemoryItem, RunEvent, RunRequest } from "./protocol";
+import type {
+  AgentStatus,
+  Challenge,
+  EngineId,
+  MemoryItem,
+  RunEvent,
+  RunRequest,
+  VotePosition,
+  VoteStance,
+} from "./protocol";
 
 // ---------------------------------------------------------------------------------------------
 // State
@@ -37,15 +46,20 @@ export interface AgentState {
   tools: { label: string; at: number }[];
   /** Was the agent challenged at least once during this run. */
   wasChallenged: boolean;
+  /** Number of registry (MCP) calls made by the agent: a change re-triggers the pulse on its card. */
+  mcpCalls: number;
+  /** Skills that shaped the agent's output (skill.applied labels). */
+  skills: string[];
 }
 
 export interface HandoffEntry {
   id: number;
   from: AgentId;
   to: AgentId;
-  kind: HandoffKind;
+  /** "escalation" is a UI-only kind, derived from the escalation event. */
+  kind: HandoffKind | "escalation";
   label: string;
-  /** Milliseconds since the run started (client clock). */
+  /** Milliseconds since the run started (client clock × replay speed: the chrono's time). */
   at: number;
 }
 
@@ -71,7 +85,7 @@ export interface TimelineEntry {
   message: string;
   agent?: AgentId;
   to?: AgentId;
-  handoffKind?: HandoffKind;
+  handoffKind?: HandoffEntry["kind"];
 }
 
 export interface RunMetrics {
@@ -89,6 +103,84 @@ export interface RunError {
   httpStatus?: number;
 }
 
+export interface EscalationEntry {
+  from: AgentId;
+  to: AgentId;
+  reason: string;
+  at: number;
+}
+
+export interface VoteBallot {
+  voterId: string;
+  stance: VoteStance;
+  position: VotePosition;
+  rationale: string;
+  at: number;
+}
+
+export interface VoteState {
+  voteId: string;
+  question: string;
+  voters: { voterId: string; stance: VoteStance; label: string }[];
+  ballots: VoteBallot[];
+  result?: { decision: string; rationale: string; tally: Record<VotePosition, number>; at: number };
+  startedAt: number;
+}
+
+export interface McpCallEntry {
+  id: number;
+  agent: AgentId;
+  server: string;
+  tool: string;
+  args: string;
+  result: string;
+  at: number;
+}
+
+export interface MemoryOpEntry {
+  id: number;
+  agent: AgentId;
+  command: string;
+  path: string;
+  at: number;
+}
+
+export interface NotifyEntry {
+  id: number;
+  channel: string;
+  text: string;
+  delivered: boolean;
+  at: number;
+}
+
+export interface SkillAppliedEntry {
+  agent: AgentId;
+  skill: string;
+  label: string;
+  at: number;
+}
+
+export interface DeepDiveEntry {
+  iteration: number;
+  question: string;
+  investigator: AgentId;
+  answer?: string;
+  stop?: boolean;
+  at: number;
+}
+
+/** S4 — the coordinator's fan-out: how many specialist briefs left, and over how long. */
+export interface FanOut {
+  count: number;
+  firstAt: number;
+  lastAt: number;
+  /** Closed once the first report arrives: later briefs (deep dives) do not count. */
+  closed: boolean;
+}
+
+/** Left-column panel the War Room should show for the latest key moment. */
+export type FocusPanel = "sheet" | "memory" | "registry" | "channel";
+
 export interface RunState {
   status: RunStatus;
   request?: RunRequest;
@@ -97,6 +189,7 @@ export interface RunState {
   caseId?: string;
   caseTitle?: string;
   organisation?: string;
+  /** Agents on stage: the run's roster, plus the agents that joined later (senior on escalation). */
   roster: AgentId[];
   /** Client clock (Date.now()) when the request was sent; the chrono runs from here. */
   startedAt?: number;
@@ -114,18 +207,32 @@ export interface RunState {
   metrics?: RunMetrics;
   timeline: TimelineEntry[];
   error?: RunError;
-  /** Monotonic counter for handoff / timeline ids. */
+  escalations: EscalationEntry[];
+  vote?: VoteState;
+  mcpCalls: McpCallEntry[];
+  memoryOps: MemoryOpEntry[];
+  notifications: NotifyEntry[];
+  skillsApplied: SkillAppliedEntry[];
+  deepDives: DeepDiveEntry[];
+  fanOut?: FanOut;
+  /** Latest key moment for the left column (memory, registry, channel); seq changes on every new one. */
+  focus?: { panel: FocusPanel; seq: number };
+  /** Monotonic counter for handoff / timeline / list ids. */
   seq: number;
 }
 
 const MAX_HANDOFFS = 40;
 const MAX_TIMELINE = 80;
 const MAX_TOOLS = 12;
+const MAX_LIST = 60;
+const MAX_TEXT = 200_000;
+
+const ALL_AGENTS = Object.keys(AGENTS) as AgentId[];
 
 function freshAgents(): Record<AgentId, AgentState> {
   const agents = {} as Record<AgentId, AgentState>;
-  for (const id of ROSTER) {
-    agents[id] = { id, status: "idle", text: "", outputs: 0, tools: [], wasChallenged: false };
+  for (const id of ALL_AGENTS) {
+    agents[id] = { id, status: "idle", text: "", outputs: 0, tools: [], wasChallenged: false, mcpCalls: 0, skills: [] };
   }
   return agents;
 }
@@ -141,6 +248,12 @@ export function initialRunState(): RunState {
     recalled: [],
     learned: [],
     timeline: [],
+    escalations: [],
+    mcpCalls: [],
+    memoryOps: [],
+    notifications: [],
+    skillsApplied: [],
+    deepDives: [],
     seq: 0,
   };
 }
@@ -168,15 +281,42 @@ function pushTimeline(state: RunState, entry: Omit<TimelineEntry, "id">): RunSta
   return { ...state, seq, timeline: timeline.length > MAX_TIMELINE ? timeline.slice(-MAX_TIMELINE) : timeline };
 }
 
+function pushHandoff(state: RunState, entry: Omit<HandoffEntry, "id">): RunState {
+  const seq = state.seq + 1;
+  return { ...state, seq, handoffs: [...state.handoffs, { ...entry, id: seq }].slice(-MAX_HANDOFFS) };
+}
+
+function focus(state: RunState, panel: FocusPanel): RunState {
+  return { ...state, focus: { panel, seq: (state.focus?.seq ?? 0) + 1 } };
+}
+
+function join(state: RunState, id: AgentId): RunState {
+  return state.roster.includes(id) ? state : { ...state, roster: [...state.roster, id] };
+}
+
 function mergeByKey(current: MemoryItem[], incoming: MemoryItem[]): MemoryItem[] {
   const keys = new Set(incoming.map((m) => m.key));
   return [...current.filter((m) => !keys.has(m.key)), ...incoming];
 }
 
+function trackFanOut(state: RunState, event: Extract<RunEvent, { type: "handoff" }>, at: number): FanOut | undefined {
+  const current = state.fanOut;
+  if (current?.closed) return current;
+  if (event.kind === "brief" && event.from === "coordinator" && SPECIALISTS.includes(event.to)) {
+    return current
+      ? { ...current, count: current.count + 1, lastAt: at }
+      : { count: 1, firstAt: at, lastAt: at, closed: false };
+  }
+  if (current && event.kind !== "brief") return { ...current, closed: true };
+  return current;
+}
+
 function applyEvent(state: RunState, event: RunEvent, now: number): RunState {
-  const at = state.startedAt ? Math.max(0, now - state.startedAt) : 0;
+  // Nominal run time: an accelerated replay is timestamped like the recording (same clock as the chrono).
+  const at = state.startedAt ? Math.max(0, now - state.startedAt) * replaySpeed(state) : 0;
   switch (event.type) {
-    case "run.started":
+    case "run.started": {
+      const roster = event.roster.filter((id) => id in AGENTS);
       return {
         ...state,
         runId: event.runId,
@@ -184,25 +324,31 @@ function applyEvent(state: RunState, event: RunEvent, now: number): RunState {
         caseId: event.caseId,
         caseTitle: event.caseTitle,
         organisation: event.organisation,
-        roster: event.roster.length ? event.roster : ROSTER,
+        roster: roster.length ? roster : ROSTER,
       };
+    }
     case "coordinator.plan":
       return { ...state, plan: { summary: event.summary, briefs: event.briefs } };
-    case "agent.status":
-      return patchAgent(state, event.agent, {
+    case "agent.status": {
+      const next = event.status !== "idle" && event.agent in AGENTS ? join(state, event.agent) : state;
+      return patchAgent(next, event.agent, {
         status: event.status,
         note: event.note,
         ...(event.status === "challenged" ? { wasChallenged: true } : {}),
       });
+    }
     case "agent.delta": {
       const agent = state.agents[event.agent];
       if (!agent) return state;
-      return patchAgent(state, event.agent, { text: agent.text + event.text });
+      const text = agent.text + event.text;
+      return patchAgent(state, event.agent, { text: text.length > MAX_TEXT ? text.slice(-MAX_TEXT) : text });
     }
     case "agent.output": {
       const agent = state.agents[event.agent];
       if (!agent) return state;
-      return patchAgent(state, event.agent, {
+      // A specialist report closes the fan-out window (later briefs are deep dives, not the fan-out).
+      const fanOut = state.fanOut && !state.fanOut.closed ? { ...state.fanOut, closed: true } : state.fanOut;
+      return patchAgent({ ...state, fanOut }, event.agent, {
         text: event.text,
         headline: event.headline || agent.headline,
         outputs: agent.outputs + 1,
@@ -215,9 +361,7 @@ function applyEvent(state: RunState, event: RunEvent, now: number): RunState {
       return patchAgent(state, event.agent, { tool: event.label, tools });
     }
     case "handoff": {
-      const seq = state.seq + 1;
-      const entry: HandoffEntry = { id: seq, from: event.from, to: event.to, kind: event.kind, label: event.label, at };
-      const handoffs = [...state.handoffs, entry].slice(-MAX_HANDOFFS);
+      const fanOut = trackFanOut(state, event, at);
       // A revision from a challenged agent resolves the challenges that targeted it.
       const challenges =
         event.kind === "revision"
@@ -225,23 +369,121 @@ function applyEvent(state: RunState, event: RunEvent, now: number): RunState {
               c.target === event.from && !c.resolved ? { ...c, resolved: true, resolvedAt: at } : c,
             )
           : state.challenges;
-      return pushTimeline(
-        { ...state, seq, handoffs, challenges },
-        {
-          at,
-          kind: "handoff",
-          level: event.kind === "challenge" ? "warn" : "info",
-          message: event.label,
-          agent: event.from,
-          to: event.to,
-          handoffKind: event.kind,
-        },
-      );
+      let next = pushHandoff({ ...state, challenges, fanOut }, { from: event.from, to: event.to, kind: event.kind, label: event.label, at });
+      if (event.from in AGENTS) next = join(next, event.from);
+      if (event.to in AGENTS) next = join(next, event.to);
+      return pushTimeline(next, {
+        at,
+        kind: "handoff",
+        level: event.kind === "challenge" ? "warn" : "info",
+        message: event.label,
+        agent: event.from,
+        to: event.to,
+        handoffKind: event.kind,
+      });
     }
-    case "memory.recalled":
-      return { ...state, recalled: mergeByKey(state.recalled, event.items) };
+    case "memory.recalled": {
+      // The browser owns the memory: a recalled item keeps the scope it was sent with (cabinet lessons
+      // stay cabinet lessons even if a server lost the field); unknown items default to "organisation".
+      const sent = new Map((state.request?.memory ?? []).map((m) => [m.key, m.scope]));
+      const items = event.items.map((m) => ({ ...m, scope: sent.get(m.key) ?? m.scope ?? "organisation" }));
+      return focus({ ...state, recalled: mergeByKey(state.recalled, items) }, "memory");
+    }
     case "memory.learned":
-      return { ...state, learned: mergeByKey(state.learned, event.items) };
+      return focus({ ...state, learned: mergeByKey(state.learned, event.items) }, "memory");
+    case "memory.tool": {
+      const seq = state.seq + 1;
+      const entry: MemoryOpEntry = { id: seq, agent: event.agent, command: event.command, path: event.path, at };
+      return focus({ ...state, seq, memoryOps: [...state.memoryOps, entry].slice(-MAX_LIST) }, "memory");
+    }
+    case "mcp.call": {
+      const seq = state.seq + 1;
+      const entry: McpCallEntry = {
+        id: seq,
+        agent: event.agent,
+        server: event.server,
+        tool: event.tool,
+        args: event.args,
+        result: event.result,
+        at,
+      };
+      const agent = state.agents[event.agent];
+      const next = { ...state, seq, mcpCalls: [...state.mcpCalls, entry].slice(-MAX_LIST) };
+      return focus(agent ? patchAgent(next, event.agent, { mcpCalls: agent.mcpCalls + 1 }) : next, "registry");
+    }
+    case "notify": {
+      const seq = state.seq + 1;
+      const entry: NotifyEntry = { id: seq, channel: event.channel, text: event.text, delivered: event.delivered, at };
+      return focus(join({ ...state, seq, notifications: [...state.notifications, entry].slice(-MAX_LIST) }, "messenger"), "channel");
+    }
+    case "skill.applied": {
+      const agent = state.agents[event.agent];
+      const entry: SkillAppliedEntry = { agent: event.agent, skill: event.skill, label: event.label, at };
+      const next = { ...state, skillsApplied: [...state.skillsApplied, entry].slice(-12) };
+      return agent && !agent.skills.includes(event.label)
+        ? patchAgent(next, event.agent, { skills: [...agent.skills, event.label] })
+        : next;
+    }
+    case "escalation": {
+      const entry: EscalationEntry = { from: event.from, to: event.to, reason: event.reason, at };
+      let next = join({ ...state, escalations: [...state.escalations, entry].slice(-6) }, event.to);
+      next = pushHandoff(next, { from: event.from, to: event.to, kind: "escalation", label: event.reason, at });
+      return pushTimeline(next, {
+        at,
+        kind: "handoff",
+        level: "warn",
+        message: event.reason,
+        agent: event.from,
+        to: event.to,
+        handoffKind: "escalation",
+      });
+    }
+    case "vote.started":
+      return {
+        ...state,
+        vote: { voteId: event.voteId, question: event.question, voters: event.voters.slice(0, 6), ballots: [], startedAt: at },
+      };
+    case "vote.ballot": {
+      const vote = state.vote;
+      if (!vote || vote.voteId !== event.voteId) return state;
+      const ballot: VoteBallot = {
+        voterId: event.voterId,
+        stance: event.stance,
+        position: event.position,
+        rationale: event.rationale,
+        at,
+      };
+      return { ...state, vote: { ...vote, ballots: [...vote.ballots.filter((b) => b.voterId !== event.voterId), ballot] } };
+    }
+    case "vote.result": {
+      const vote = state.vote;
+      if (!vote || vote.voteId !== event.voteId) return state;
+      return {
+        ...state,
+        vote: { ...vote, result: { decision: event.decision, rationale: event.rationale, tally: event.tally, at } },
+      };
+    }
+    case "deepdive.question": {
+      const entry: DeepDiveEntry = {
+        iteration: event.iteration,
+        question: event.question,
+        investigator: event.investigator,
+        at,
+      };
+      return {
+        ...state,
+        deepDives: [...state.deepDives.filter((d) => d.iteration !== event.iteration), entry]
+          .sort((a, b) => a.iteration - b.iteration)
+          .slice(-10),
+      };
+    }
+    case "deepdive.answer":
+      return {
+        ...state,
+        deepDives: state.deepDives.map((d) =>
+          d.iteration === event.iteration ? { ...d, answer: event.answer, stop: event.stop } : d,
+        ),
+      };
     case "critic.challenge": {
       if (state.challenges.some((c) => c.id === event.challenge.id)) return state;
       return { ...state, challenges: [...state.challenges, { ...event.challenge, at, resolved: false }] };
@@ -263,7 +505,9 @@ function applyEvent(state: RunState, event: RunEvent, now: number): RunState {
         ],
       };
     case "dossier.ready":
-      return { ...state, dossier: event.dossier };
+      return { ...state, dossier: { ...event.dossier, whatThisMeansForYou: event.dossier.whatThisMeansForYou ?? [] } };
+    case "dossier.appendix":
+      return state.dossier ? { ...state, dossier: { ...state.dossier, deepDives: event.deepDives } } : state;
     case "metrics":
       return {
         ...state,
@@ -330,6 +574,17 @@ const EVENT_TYPES = new Set<RunEvent["type"]>([
   "verdict.update",
   "dossier.ready",
   "memory.learned",
+  "memory.tool",
+  "mcp.call",
+  "notify",
+  "skill.applied",
+  "escalation",
+  "vote.started",
+  "vote.ballot",
+  "vote.result",
+  "deepdive.question",
+  "deepdive.answer",
+  "dossier.appendix",
   "metrics",
   "log",
   "run.completed",
@@ -450,7 +705,8 @@ export function useRun(): UseRun {
         for (const event of events) {
           if (event.type === "run.started") organisation = event.organisation;
           // Persist what the team learned as soon as it arrives (survives a reload mid-finale).
-          if (event.type === "memory.learned" && organisation) rememberFacts(organisation, event.items);
+          // Cabinet lessons are stored even without an organisation name.
+          if (event.type === "memory.learned") rememberFacts(organisation, event.items);
           if (event.type === "run.completed" || event.type === "run.error") terminal = true;
         }
         dispatch({ type: "events", events, at: Date.now() });
@@ -569,4 +825,21 @@ export function riskFlip(verdicts: VerdictEntry[]): { before: RiskClass; after: 
   const last = verdicts.at(-1);
   if (!first || !last || first.riskClass === last.riskClass) return null;
   return { before: first.riskClass, after: last.riskClass };
+}
+
+/** "0,9 s" (one decimal, French). */
+export function formatSeconds(ms: number): string {
+  return `${(Math.max(0, ms) / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+}
+
+/**
+ * S4 badge text: "4 briefs envoyés en 0,9 s" (entry times are nominal: see applyEvent), or null
+ * before the fan-out. Under 0,1 s (one message, one network chunk) the text says so.
+ */
+export function fanOutLabel(state: RunState): string | null {
+  const fan = state.fanOut;
+  if (!fan || fan.count < 2) return null;
+  const ms = fan.lastAt - fan.firstAt;
+  const span = ms < 100 ? "moins de 0,1 s" : formatSeconds(ms);
+  return `${fan.count} briefs envoyés en ${span}`;
 }

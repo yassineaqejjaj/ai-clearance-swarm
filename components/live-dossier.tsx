@@ -1,7 +1,9 @@
 "use client";
 
 import { AGENTS, SPECIALISTS, type AgentId } from "@/lib/agents";
-import type { RunState } from "@/lib/useRun";
+import type { DeepDive } from "@/lib/dossier";
+import type { DeepDiveEntry, RunState } from "@/lib/useRun";
+import { BrandIcon } from "./brand-icons";
 import { AgentDot, SectionLabel, SeverityChip } from "./ui";
 
 export const SECTION_TITLE: Record<AgentId, string> = {
@@ -11,6 +13,8 @@ export const SECTION_TITLE: Record<AgentId, string> = {
   security: "Sécurité IA · DORA / NIS2",
   cloud: "Hébergement, souveraineté, coûts",
   auditor: "Contre-expertise",
+  senior: "Escalade · qualification confirmée",
+  messenger: "Fil #comite-ia",
 };
 
 const SECTION_ORDER: AgentId[] = [...SPECIALISTS, "auditor", "coordinator"];
@@ -32,7 +36,7 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
         Contre-expertise
       </SectionLabel>
       {total === 0 ? (
-        <p className="mt-2 rounded-[10px] bg-mist px-4 py-3 text-xs text-ink-soft">
+        <p className="mt-2 rounded-[8px] bg-mist px-4 py-3 text-xs font-light text-ink">
           {run.agents.auditor.status === "idle"
             ? "L'auditeur relira chaque rapport et contestera les conclusions fragiles."
             : run.criticVerdict?.verdict === "VALIDE"
@@ -67,7 +71,7 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
                 <button
                   type="button"
                   onClick={() => onOpenAgent(c.target)}
-                  className="w-full rounded-[10px] border border-poppy-light bg-white px-3.5 py-2.5 text-left transition-colors hover:bg-[#FFF5F6]"
+                  className="w-full rounded-[8px] bg-poppy-lighter px-3.5 py-2.5 text-left transition-colors hover:bg-poppy-light/60"
                 >
                   <span className="flex items-center gap-2">
                     <SeverityChip severity={c.severity} />
@@ -75,7 +79,7 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
                       <AgentDot agent={c.target} />
                       <span className="truncate">{AGENTS[c.target].name}</span>
                     </span>
-                    <span className="ml-auto shrink-0 rounded-full bg-poppy-lighter px-2 py-0.5 text-[10px] font-semibold tracking-wide text-ink uppercase">
+                    <span className="ml-auto shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium tracking-wide text-ink uppercase">
                       Ouvert
                     </span>
                   </span>
@@ -91,14 +95,17 @@ export function ChallengesList({ run, onOpenAgent }: { run: RunState; onOpenAgen
 }
 
 export function SectionsProgress({ run, onOpenAgent }: { run: RunState; onOpenAgent: (agent: AgentId) => void }) {
-  const done = SECTION_ORDER.filter((id) => run.agents[id]?.headline).length;
+  const order: AgentId[] = run.roster.includes("senior")
+    ? [...SPECIALISTS, "senior", "auditor", "coordinator"]
+    : SECTION_ORDER;
+  const done = order.filter((id) => run.agents[id]?.headline).length;
   return (
     <section aria-label="Sections du dossier">
-      <SectionLabel right={<span className="text-xs font-medium text-ink tabular">{done}/{SECTION_ORDER.length}</span>}>
+      <SectionLabel right={<span className="text-xs font-medium text-ink tabular">{done}/{order.length}</span>}>
         Livrables
       </SectionLabel>
       <ol className="mt-2 space-y-0.5">
-        {SECTION_ORDER.map((id) => {
+        {order.map((id) => {
           const agent = run.agents[id];
           if (!agent) return null;
           const revised = agent.outputs > 1 && id !== "coordinator";
@@ -138,5 +145,86 @@ export function SectionsProgress({ run, onOpenAgent }: { run: RunState; onOpenAg
         })}
       </ol>
     </section>
+  );
+}
+
+/** S8 — the escalation to the senior partner, as a persistent note under the verdict. */
+export function EscalationNote({ run, onOpenAgent }: { run: RunState; onOpenAgent: (agent: AgentId) => void }) {
+  const escalation = run.escalations.at(-1);
+  if (!escalation) return null;
+  const senior = run.agents[escalation.to];
+  const done = senior?.status === "done";
+  return (
+    <button
+      type="button"
+      data-testid="escalation"
+      onClick={() => onOpenAgent(escalation.to)}
+      className="flex w-full animate-rise items-start gap-3 rounded-[8px] bg-mist px-4 py-3 text-left hover:bg-mist-deep/60"
+    >
+      <BrandIcon name={AGENTS[escalation.to].icon as "keyStakeholder"} size={30} tone={done ? "grey" : "red"} className="shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="text-[11px] font-medium tracking-[0.14em] text-ink uppercase">Escalade</span>
+          <span className="truncate text-[11px] font-light text-ink">
+            {AGENTS[escalation.from].name} → {AGENTS[escalation.to].name}
+          </span>
+        </span>
+        <span className="mt-1 line-clamp-2 block text-[12.5px] leading-snug text-ink">{escalation.reason}</span>
+        {senior?.headline ? (
+          <span className="mt-1 line-clamp-2 block text-[12px] leading-snug font-medium text-ink">→ {senior.headline}</span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+/** S10 — "Approfondissements": question -> investigator -> finding, STOP marker. */
+export function DeepDivesList({
+  entries,
+  final,
+  compact = false,
+}: {
+  entries: (DeepDiveEntry | DeepDive)[];
+  /** The loop is over (appendix received): show the STOP marker. */
+  final: boolean;
+  compact?: boolean;
+}) {
+  if (!entries.length) return null;
+  return (
+    <ol className="space-y-2">
+      {entries.map((d) => {
+        const finding = "finding" in d ? d.finding : d.answer;
+        const stop = "stop" in d ? d.stop : undefined;
+        return (
+          <li key={d.iteration} data-testid="deep-dive" className="animate-rise rounded-[8px] bg-mist px-3.5 py-3">
+            <p className="flex items-center gap-2 text-[11px]">
+              <span className="inline-flex size-5 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-poppy tabular">
+                {d.iteration}
+              </span>
+              <AgentDot agent={d.investigator} size={7} />
+              <span className="truncate font-medium text-ink">{AGENTS[d.investigator]?.name ?? d.investigator}</span>
+            </p>
+            <p className={`mt-1.5 leading-snug font-medium text-ink ${compact ? "line-clamp-3 text-[12.5px]" : "text-[14px]"}`}>
+              {d.question}
+            </p>
+            {finding ? (
+              <p className={`mt-1 leading-snug text-ink ${compact ? "line-clamp-4 text-[12px]" : "text-[13.5px]"}`}>→ {finding}</p>
+            ) : (
+              <p className="mt-1 animate-shimmer text-[12px] font-light text-ink">Investigation en cours…</p>
+            )}
+            {stop ? (
+              <p className="mt-1.5 text-[10.5px] font-medium tracking-[0.14em] text-ink uppercase">Stop · le coordinateur clôt la boucle</p>
+            ) : null}
+          </li>
+        );
+      })}
+      {final ? (
+        <li className="flex items-center gap-2 px-1 text-[11px] font-medium tracking-[0.14em] text-ink uppercase" data-testid="deep-dive-stop">
+          <span aria-hidden="true" className="h-px flex-1 bg-mist-deep" />
+          Stop · hypothèses restantes couvertes
+          <span aria-hidden="true" className="h-px flex-1 bg-mist-deep" />
+        </li>
+      ) : null}
+    </ol>
   );
 }

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { encodeSse, type MemoryItem, type RunEvent, type RunRequest } from "@/lib/protocol";
+import { encodeSse, type MemoryItem, type RunEvent, type RunOptions, type RunRequest } from "@/lib/protocol";
 import { CUSTOM_CASE_ID, CUSTOM_SHEET_MAX_CHARS, findCase } from "@/lib/cases";
-import { ROSTER, type AgentId } from "@/lib/agents";
+import { isAgentId } from "@/lib/agents";
 import { availableEngines, liveLockedReason, resolveEngine, runEngine } from "@/lib/engines";
 import { readLimited } from "@/lib/server/read-limited";
 
@@ -39,11 +39,23 @@ function sanitizeMemory(raw: unknown[]): MemoryItem[] {
     const key = clip(item.key, 100);
     const fact = clip(item.fact, 400);
     const source = clip(item.source, 200);
-    const agent = ROSTER.find((id) => id === item.agent);
+    const agent = isAgentId(item.agent) ? item.agent : null;
     if (!key || !fact || !source || !agent) continue;
-    items.push({ key, fact, source, agent: agent satisfies AgentId });
+    const scope = item.scope === "cabinet" ? "cabinet" : "organisation";
+    items.push({ key, fact, source, agent, scope });
   }
   return items;
+}
+
+const OPTION_KEYS = ["firmVoice", "vote", "deepDive", "escalation"] as const satisfies readonly (keyof RunOptions)[];
+
+/** Presenter toggles: booleans only, unknown keys dropped. */
+function sanitizeOptions(raw: unknown): RunOptions | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const input = raw as Record<string, unknown>;
+  const options: RunOptions = {};
+  for (const key of OPTION_KEYS) if (typeof input[key] === "boolean") options[key] = input[key];
+  return options;
 }
 
 /** Constant-time comparison (SHA-256 digests have equal length whatever the inputs). */
@@ -88,6 +100,7 @@ export async function POST(req: Request) {
     memory: sanitizeMemory((input.memory as unknown[] | undefined) ?? []),
     speed: typeof input.speed === "number" && Number.isFinite(input.speed) ? input.speed : undefined,
     accessCode: typeof input.accessCode === "string" ? input.accessCode.slice(0, 200) : undefined,
+    options: sanitizeOptions(input.options),
   };
 
   if (body.caseId === CUSTOM_CASE_ID) {

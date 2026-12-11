@@ -1,24 +1,26 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { RISK_LABEL, ROLE_LABEL, VERDICT_LABEL, type Dossier } from "@/lib/dossier";
-import type { MemoryItem } from "@/lib/protocol";
-import { formatDuration, riskFlip, type ChallengeEntry, type VerdictEntry } from "@/lib/useRun";
-import { BrandIcon } from "./brand-icons";
+import { RISK_LABEL, ROLE_LABEL, VERDICT_LABEL, type Dossier, type Verdict } from "@/lib/dossier";
+import { formatDuration, riskFlip, type RunState } from "@/lib/useRun";
+import { BrandIcon, type BrandIconName } from "./brand-icons";
 import type { StageCase } from "./clearance-app";
-import { DocxButton } from "./docx-button";
+import { DownloadButton } from "./docx-button";
 import type { Toast } from "./toasts";
-import { Glyph, VERDICT_COLOR, tint } from "./ui";
+import { AI_LABEL, Glyph, Pill, StatTile, VERDICT_COLOR, tint } from "./ui";
 
-/** The closing moment: "Dossier prêt en 2 min 07 s" vs "15 jours · 5 experts". */
+const VERDICT_ICON: Record<Verdict, BrandIconName> = {
+  GO: "statusOnTrack",
+  GO_SOUS_CONDITIONS: "statusAtRisk",
+  NO_GO: "statusCritical",
+};
+
+/** The closing moment: "Dossier prêt en 2 min 07 s" vs "15 jours · 5 experts", and both deliverables. */
 export function Finale({
   dossier,
+  run,
   elapsedMs,
   stageCase,
-  learned,
-  recalled,
-  verdicts,
-  challenges,
   speed,
   notify,
   onClose,
@@ -26,12 +28,9 @@ export function Finale({
   onNextProject,
 }: {
   dossier: Dossier;
+  run: RunState;
   elapsedMs: number;
   stageCase: StageCase;
-  learned: MemoryItem[];
-  recalled: MemoryItem[];
-  verdicts: VerdictEntry[];
-  challenges: ChallengeEntry[];
   /** Replay speed factor (1 for live runs): an accelerated replay shows its recorded duration. */
   speed: number;
   notify: (toast: Omit<Toast, "id">) => void;
@@ -51,16 +50,25 @@ export function Finale({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const color = VERDICT_COLOR[dossier.verdict];
+  const { learned, recalled, verdicts, challenges } = run;
+  const color = VERDICT_COLOR[dossier.verdict] ?? "#9B9B98";
   const accelerated = speed !== 1;
   const shownMs = elapsedMs * speed;
   const flip = riskFlip(verdicts);
   const blockingChallenges = challenges.filter((c) => c.severity === "bloquant").length;
   const recalledSources = [...new Set(recalled.map((m) => m.source))];
+  const agentsCount = new Set([...run.roster, ...run.escalations.map((e) => e.to)]).size;
+  const learnedCabinet = learned.filter((m) => m.scope === "cabinet").length;
+  const learnedOrg = learned.length - learnedCabinet;
+  const blockingGaps = dossier.gaps.filter((g) => g.severity === "bloquant").length;
+  const voice = dossier.voice === "devoteam" || run.skillsApplied.some((s) => s.skill === "devoteam-voice");
+
+  const onDone = (name: string) => notify({ tone: "success", title: "Fichier téléchargé", body: name });
+  const onError = (message: string) => notify({ tone: "alert", title: "Téléchargement impossible", body: message });
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-6" role="presentation">
-      <div className="absolute inset-0 animate-fade bg-[rgb(255_255_255/0.78)] backdrop-blur-[3px]" aria-hidden="true" />
+      <div className="absolute inset-0 animate-fade bg-[rgb(255_255_255/0.85)]" aria-hidden="true" />
       <div
         ref={dialogRef}
         role="dialog"
@@ -70,7 +78,7 @@ export function Finale({
         data-verdict={dossier.verdict}
         data-risk={dossier.riskClass}
         tabIndex={-1}
-        className="scroll-thin relative max-h-[calc(100dvh-48px)] w-full max-w-[1080px] animate-pop overflow-y-auto rounded-[16px] border border-mist-deep bg-white outline-none 2xl:max-w-[1320px]"
+        className="scroll-thin relative max-h-[calc(100dvh-48px)] w-full max-w-[1120px] animate-pop overflow-y-auto rounded-[8px] border border-mist bg-white outline-none 2xl:max-w-[1340px]"
       >
         <div className="flex items-center justify-between bg-poppy px-8 py-3">
           <p className="text-[12px] font-medium tracking-[0.16em] text-white uppercase">Dossier de décision prêt</p>
@@ -84,7 +92,7 @@ export function Finale({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-10 px-10 pt-9 pb-8 lg:grid-cols-[1.05fr_1fr]">
+        <div className="grid grid-cols-1 gap-10 px-10 pt-8 pb-7 lg:grid-cols-[1.05fr_1fr]">
           <div>
             <h2 id="finale-title" className="text-[22px] font-light text-ink">
               Dossier prêt en
@@ -93,65 +101,74 @@ export function Finale({
               {formatDuration(shownMs)}
             </p>
             {accelerated ? (
-              <p className="mt-2 text-xs text-ink-soft" data-testid="finale-replay-note">
-                Rejeu enregistré, joué en accéléré ×{Number(speed.toFixed(2)).toLocaleString("fr-FR")} (durée réelle de l&apos;exécution enregistrée)
+              <p className="mt-2 text-xs font-light text-ink" data-testid="finale-replay-note">
+                Rejeu enregistré, joué en accéléré ×{Number(speed.toFixed(2)).toLocaleString("fr-FR")} (durée réelle de
+                l&apos;exécution enregistrée)
               </p>
             ) : null}
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="rounded-[10px] bg-mist px-4 py-3.5">
-                <p className="text-2xl font-semibold text-ink tabular">
-                  {stageCase.manualReviewDays} jours
-                </p>
-                <p className="text-xs text-ink-soft">
-                  de revue manuelle · {stageCase.manualExperts} experts
-                </p>
-              </div>
-              <div className="rounded-[10px] bg-mist px-4 py-3.5">
-                <p className="text-2xl font-semibold text-ink tabular">6 agents</p>
-                <p className="text-xs text-ink-soft">dont un auditeur qui conteste</p>
-              </div>
+            <div className="mt-5 grid grid-cols-3 gap-3">
+              <StatTile value={`${stageCase.manualReviewDays} j`} label={`de revue manuelle · ${stageCase.manualExperts} experts`} />
+              <StatTile value={agentsCount} label="agents, dont un auditeur qui conteste" />
+              <StatTile value={challenges.length} label={`contestation${challenges.length > 1 ? "s" : ""} de l'auditeur`} />
             </div>
             {challenges.length ? (
-              <p className="mt-5 text-[15px] leading-snug text-ink" data-testid="finale-challenges">
-                L&apos;auditeur a contesté <span className="font-semibold">{challenges.length} conclusion{challenges.length > 1 ? "s" : ""}</span>
+              <p className="mt-5 text-[15px] leading-snug font-light text-ink" data-testid="finale-challenges">
+                L&apos;auditeur a contesté <span className="font-medium">{challenges.length} conclusion{challenges.length > 1 ? "s" : ""}</span>
                 {blockingChallenges ? ` (${blockingChallenges} bloquante${blockingChallenges > 1 ? "s" : ""})` : ""}
                 {flip ? (
                   <>
-                    {" "}→ requalification : <s className="text-ink-soft">{RISK_LABEL[flip.before].toLowerCase()}</s>{" "}
+                    {" "}→ requalification : <s>{RISK_LABEL[flip.before].toLowerCase()}</s>{" "}
                     <span className="font-semibold text-poppy">→ {RISK_LABEL[flip.after].toLowerCase()}</span>
                   </>
                 ) : null}
                 .
               </p>
             ) : null}
-            <p className="mt-3 text-[15px] leading-relaxed font-light text-ink">
-              L&apos;humain ne rédige plus : il <span className="font-medium">valide</span>, section par section.
-            </p>
-            {recalled.length ? (
-              <p
-                className="mt-4 inline-flex max-w-full items-center gap-2 rounded-full bg-[#D7EBE7] px-3 py-1.5 text-xs font-medium text-ink"
-                data-testid="finale-recalled"
-              >
-                <BrandIcon name="dataHouse" size={18} />
-                <span className="truncate">
-                  L&apos;équipe se souvient : {recalled.length} fait{recalled.length > 1 ? "s" : ""} réutilisé
-                  {recalled.length > 1 ? "s" : ""} de {recalledSources.join(", ")}
-                </span>
-              </p>
-            ) : null}
-            {learned.length ? (
-              <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#D7EBE7] px-3 py-1.5 text-xs font-medium text-ink">
-                <BrandIcon name="dataHouse" size={18} />
-                {learned.length} fait{learned.length > 1 ? "s" : ""} mémorisé{learned.length > 1 ? "s" : ""} pour{" "}
-                {dossier.organisation || stageCase.organisation}
-              </p>
-            ) : null}
+            <ul className="mt-3 space-y-1 text-[13.5px] leading-snug font-light text-ink">
+              {run.escalations.length ? <li>Escalade : qualification confirmée par l&apos;associé·e juridique senior.</li> : null}
+              {run.vote?.result ? (
+                <li>
+                  Vote à trois voix : <span className="font-medium">{run.vote.result.decision}</span>.
+                </li>
+              ) : null}
+              {dossier.deepDives?.length ? (
+                <li>
+                  {dossier.deepDives.length} approfondissement{dossier.deepDives.length > 1 ? "s" : ""} sur les hypothèses les plus
+                  risquées.
+                </li>
+              ) : null}
+              <li>
+                L&apos;humain ne rédige plus : il <span className="font-medium">valide</span>, section par section.
+              </li>
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {recalled.length ? (
+                <Pill testId="finale-recalled" className="max-w-full">
+                  <BrandIcon name="dataHouse" size={16} />
+                  <span className="truncate">
+                    L&apos;équipe se souvient : {recalled.length} fait{recalled.length > 1 ? "s" : ""} réutilisé
+                    {recalled.length > 1 ? "s" : ""} de {recalledSources.join(", ")}
+                  </span>
+                </Pill>
+              ) : null}
+              {learned.length ? (
+                <Pill>
+                  <BrandIcon name="dataHouse" size={16} />
+                  {learnedOrg} fait{learnedOrg > 1 ? "s" : ""} pour {dossier.organisation || stageCase.organisation}
+                  {learnedCabinet ? ` · ${learnedCabinet} leçon${learnedCabinet > 1 ? "s" : ""} pour le cabinet` : ""}
+                </Pill>
+              ) : null}
+              {voice ? <Pill>Voix Devoteam appliquée</Pill> : null}
+            </div>
           </div>
 
           <div className="flex flex-col">
-            <div className="rounded-[12px] px-5 py-4" style={{ background: tint(color, 0.2) }}>
+            <div className="rounded-[8px] px-5 py-4" style={{ background: tint(color, 0.2) }}>
               <p className="text-[11px] font-medium tracking-[0.14em] uppercase">{dossier.projectName}</p>
-              <p className="mt-1 text-[32px] leading-tight font-semibold text-ink">{VERDICT_LABEL[dossier.verdict]}</p>
+              <div className="mt-1 flex items-center gap-3">
+                <BrandIcon name={VERDICT_ICON[dossier.verdict]} size={40} tone={dossier.verdict === "NO_GO" ? "red" : "grey"} />
+                <p className="text-[32px] leading-tight font-semibold text-ink">{VERDICT_LABEL[dossier.verdict]}</p>
+              </div>
               <p className="text-sm font-medium text-ink">
                 {RISK_LABEL[dossier.riskClass]} · {ROLE_LABEL[dossier.role]}
               </p>
@@ -165,24 +182,21 @@ export function Finale({
               ))}
             </ul>
             {dossier.conditions.length ? (
-              <p className="mt-3 text-xs text-ink-soft">
+              <p className="mt-3 text-xs font-light text-ink">
                 {dossier.conditions.length} condition{dossier.conditions.length > 1 ? "s" : ""} avant mise en production ·{" "}
-                {dossier.gaps.filter((g) => g.severity === "bloquant").length} écart(s) bloquant(s)
+                {blockingGaps} écart{blockingGaps > 1 ? "s" : ""} bloquant{blockingGaps > 1 ? "s" : ""}
               </p>
             ) : null}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-mist px-10 py-5">
-          <DocxButton
-            dossier={dossier}
-            onDone={(name) => notify({ tone: "success", title: "Dossier téléchargé", body: name })}
-            onError={(message) => notify({ tone: "alert", title: "Téléchargement impossible", body: message })}
-          />
+          <DownloadButton kind="docx" dossier={dossier} onDone={onDone} onError={onError} />
+          <DownloadButton kind="pptx" dossier={dossier} variant="secondary" onDone={onDone} onError={onError} />
           <button
             type="button"
             onClick={onOpenDossier}
-            className="inline-flex h-12 items-center gap-2.5 rounded-full border border-mist-deep bg-white px-6 text-[15px] font-medium text-ink hover:bg-mist"
+            className="inline-flex h-12 items-center gap-2.5 rounded-full bg-mist px-6 text-[15px] font-medium text-ink hover:bg-mist-deep"
           >
             <Glyph name="doc" size={19} />
             Voir le dossier
@@ -197,7 +211,7 @@ export function Finale({
             <Glyph name="arrow" size={19} />
           </button>
         </div>
-        <p className="px-10 pb-4 text-[11px] text-ink-soft">Généré par IA — à valider par des experts humains.</p>
+        <p className="px-10 pb-4 text-[11px] font-light text-ink">{AI_LABEL}.</p>
       </div>
     </div>
   );

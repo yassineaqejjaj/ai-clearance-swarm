@@ -1,19 +1,21 @@
 /**
  * Self-test for the Word deliverable.
- *   node --experimental-strip-types scripts/docx-selftest.ts [output.docx]
- * Builds a realistic CreditSense dossier (fictitious data) plus an empty edge-case dossier,
- * writes the first one to disk and checks the package structure.
+ *   node --experimental-strip-types scripts/docx-selftest.ts [output.docx] [--pdf]
+ * Builds a realistic CreditSense dossier (fictitious data, including the stretch-goal fields:
+ * firm voice, vote, deep dives) plus edge-case dossiers, writes the first one to disk and checks
+ * the package structure. With --pdf, converts it with LibreOffice when `soffice` is available.
+ * The fixture is exported for scripts/pptx-selftest.ts.
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { execFileSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { buildDossierDocx, dossierFileName } from "../lib/docx.ts";
 import type { Dossier } from "../lib/dossier.ts";
 
-const OUT = process.argv[2] ?? "/tmp/claude-0/s/638402053366/scratchpad/shots/selftest.docx";
-
-const fixture: Dossier = {
+export const fixture: Dossier = {
   caseId: "creditsense",
   projectName: "CreditSense",
   organisation: "Banque Hexagone (fictive)",
@@ -101,6 +103,51 @@ const fixture: Dossier = {
     },
   ],
   humanSignOff: ["Directrice des risques", "DPO", "RSSI", "Responsable conformité"],
+  whatThisMeansForYou: [
+    "Vous pouvez lancer CreditSense, mais pas avant le 31 mars 2027 : nous levons avec vos équipes les cinq écarts bloquants en douze semaines, avec un point d'avancement chaque quinzaine.",
+    "Votre DPO et votre direction des risques co-signent l'AIPD et la FRIA d'ici le 15 février 2027 ; nous fournissons les trames et animons les ateliers.",
+    "Vos conseillers gardent la main : le score devient une aide à la décision, avec un motif de dérogation tracé et une explication remise au client sur demande (art. 86).",
+    "Le budget de 310 000 € est engagé par lot : vous arbitrez la phase suivante à chaque jalon, sans effet tunnel.",
+  ],
+  vote: {
+    question: "Faut-il autoriser un pilote restreint (2 agences, score masqué au conseiller) avant la levée des écarts bloquants ?",
+    decision: "Pilote autorisé en mode « shadow » uniquement : 2 agences, score masqué, aucune décision d'octroi fondée sur le score.",
+    rationale:
+      "Deux juristes sur trois acceptent un pilote dont le score n'influence aucune décision, ce qui écarte l'art. 22 RGPD ; l'AIPD doit toutefois être lancée avant le traitement des données réelles. La condition est ajoutée à la liste des conditions.",
+    ballots: [
+      {
+        stance: "prudent",
+        position: "NON",
+        rationale: "Même masqué, le traitement des données réelles sans AIPD contrevient à l'art. 35 RGPD ; attendre la levée des écarts bloquants.",
+      },
+      {
+        stance: "equilibre",
+        position: "NUANCE",
+        rationale: "Acceptable en mode « shadow » si l'AIPD est engagée et que les catégories sensibles sont exclues dès le pilote.",
+      },
+      {
+        stance: "offensif",
+        position: "OUI",
+        rationale: "Sans effet sur les décisions d'octroi, le pilote ne déclenche ni l'art. 22 RGPD ni la mise sur le marché au sens de l'AI Act ; il accélère la collecte de preuves.",
+      },
+    ],
+  },
+  deepDives: [
+    {
+      iteration: 1,
+      question: "Quelle est l'hypothèse la plus risquée de ce dossier ? Que le fournisseur du LLM signe l'avenant région UE avant la mise en production.",
+      finding:
+        "Le registre DORA indique « avenant région UE en cours, clauses art. 30 en attente, stratégie de sortie absente ». Sans stratégie de sortie, la condition 4 ne peut pas être levée : prévoir un repli sur un modèle hébergé dans l'UE (à vérifier).",
+      investigator: "cloud",
+    },
+    {
+      iteration: 2,
+      question: "Les conseillers suivent-ils le score au-delà du seuil de 90 % dans d'autres systèmes de la banque ?",
+      finding: "L'inventaire IA ne recense aucun autre système de scoring de crédit ; le précédent cabinet (assureur, tarification) confirme la vigilance sur l'art. 22 RGPD.",
+      investigator: "privacy",
+    },
+  ],
+  voice: "devoteam",
 };
 
 function fail(message: string): never {
@@ -108,8 +155,23 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/** Lists the entry names of a ZIP package (central directory). */
+export function listZipEntries(zip: Buffer): string[] {
+  const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0) return [];
+  const count = zip.readUInt16LE(eocd + 10);
+  let p = zip.readUInt32LE(eocd + 16);
+  const names: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const nameLen = zip.readUInt16LE(p + 28);
+    names.push(zip.toString("utf8", p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
+  }
+  return names;
+}
+
 /** Minimal ZIP reader (central directory) to extract one entry without extra dependencies. */
-function readZipEntry(zip: Buffer, name: string): string | null {
+export function readZipEntry(zip: Buffer, name: string): string | null {
   const eocd = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (eocd < 0) return null;
   const count = zip.readUInt16LE(eocd + 10);
@@ -132,6 +194,8 @@ function readZipEntry(zip: Buffer, name: string): string | null {
   return null;
 }
 
+async function main(): Promise<void> {
+const OUT = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? "/tmp/claude-0/s/638402053366/scratchpad/shots2/selftest.docx";
 const generatedAt = new Date("2026-12-10T09:00:00Z");
 const buffer = await buildDossierDocx(fixture, { brandName: "Devoteam", generatedAt });
 if (buffer.subarray(0, 2).toString() !== "PK") fail("output is not a ZIP package");
@@ -143,6 +207,24 @@ for (const needle of ["CreditSense", "Banque Hexagone (fictive)", "GO sous condi
 // Gaps must be sorted bloquant > majeur > mineur, original order kept within a severity.
 const order = ["E3", "E1", "E2", "E7", "E9"].map((id) => xml.indexOf(`>${id}<`));
 if (order.some((i) => i < 0) || order.some((v, i) => i > 0 && v < order[i - 1])) fail("gaps are not sorted by severity");
+
+// Brand images: logo on the cover + section icons are embedded; the logo is never in a header/footer.
+const media = listZipEntries(buffer).filter((e) => e.startsWith("word/media/"));
+if (media.length < 10) fail(`expected the logo and brand icons in word/media, found ${media.length}`);
+for (const part of listZipEntries(buffer).filter((e) => /^word\/(header|footer)\d*\.xml$/.test(e))) {
+  if ((readZipEntry(buffer, part) ?? "").includes("<w:drawing")) fail(`${part} must not contain an image`);
+}
+const footerXml = listZipEntries(buffer)
+  .filter((e) => /^word\/footer\d*\.xml$/.test(e))
+  .map((e) => readZipEntry(buffer, e) ?? "")
+  .join("");
+if (!footerXml.includes("Building Agents of Change") || !footerXml.includes("Généré par IA")) fail("footer misses the tagline or the AI label");
+// Optional sections disappear (no empty headings) when absent.
+const plain = await buildDossierDocx({ ...fixture, whatThisMeansForYou: [], vote: undefined, deepDives: undefined }, { generatedAt });
+const plainXml = readZipEntry(plain, "word/document.xml") ?? fail("plain document.xml missing");
+for (const needle of ["Ce que cela signifie pour vous", "Arbitrage", "Approfondissements"]) {
+  if (plainXml.includes(needle)) fail(`optional section ${JSON.stringify(needle)} rendered although empty`);
+}
 
 // Edge case: minimal dossier with every array empty (and garbage in optional fields) must not crash.
 const empty = await buildDossierDocx(
@@ -157,6 +239,9 @@ const empty = await buildDossierDocx(
     challengesResolved: [],
     humanSignOff: [],
     costEstimate: undefined as unknown as Dossier["costEstimate"],
+    whatThisMeansForYou: undefined as unknown as string[],
+    vote: { ballots: [{ stance: "??", position: 42 }], question: "Q ?" } as unknown as Dossier["vote"],
+    deepDives: [null, { iteration: -3, question: "Q", investigator: "nobody" }] as unknown as Dossier["deepDives"],
   },
   {},
 );
@@ -165,6 +250,26 @@ if (empty.length < 1000) fail("empty dossier produced an unexpectedly small file
 const name = dossierFileName("Crédit Sense / V2 (pilote)", generatedAt);
 if (name !== "Dossier-Credit-Sense-V2-pilote-2026-12-10.docx") fail(`unexpected file name ${name}`);
 
+// Non-Devoteam brand: no logo, no tagline.
+const other = await buildDossierDocx(fixture, { brandName: "Cabinet Exemple", generatedAt });
+const otherMedia = listZipEntries(other).filter((e) => e.startsWith("word/media/")).length;
+if (otherMedia !== media.length - 1) fail(`non-Devoteam brand should drop exactly the logo (${otherMedia} vs ${media.length})`);
+if ((readZipEntry(other, "word/document.xml") ?? "").includes("Building Agents of Change")) fail("tagline leaked for a non-Devoteam brand");
+
 await mkdir(dirname(OUT), { recursive: true });
 await writeFile(OUT, buffer);
 console.log(`OK ${OUT} (${buffer.length} bytes) · ${name}`);
+if (process.argv.includes("--pdf")) toPdf(OUT);
+}
+
+/** Converts a file to PDF next to it with LibreOffice, when installed (skipped otherwise). */
+export function toPdf(file: string): void {
+  try {
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", dirname(file), file], { stdio: "ignore", timeout: 120_000 });
+    console.log(`PDF ${file.replace(/\.[a-z]+$/, ".pdf")}`);
+  } catch {
+    console.log("soffice unavailable or conversion failed: PDF skipped");
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

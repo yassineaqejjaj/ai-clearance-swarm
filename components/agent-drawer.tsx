@@ -4,10 +4,8 @@ import { useEffect, useRef } from "react";
 import { AGENTS, type AgentId } from "@/lib/agents";
 import { Markdown } from "@/lib/markdown";
 import { formatClock, type RunState } from "@/lib/useRun";
-import { BrandIcon } from "./brand-icons";
-import { AGENT_ICON } from "./constellation";
 import { SECTION_TITLE } from "./live-dossier";
-import { AgentAvatar, Glyph, SectionLabel, SeverityChip, StatusPill } from "./ui";
+import { AI_LABEL, AgentAvatar, AgentDot, Glyph, SectionLabel, SeverityChip, StatusPill } from "./ui";
 
 /** Side drawer with the full markdown output of one agent, its brief, challenges and tool trail. */
 export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: RunState; onClose: () => void }) {
@@ -15,7 +13,9 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
   const bodyRef = useRef<HTMLDivElement>(null);
   const agent = run.agents[agentId];
   const profile = AGENTS[agentId];
-  const brief = run.plan?.briefs.find((b) => b.agent === agentId)?.brief;
+  const escalation = run.escalations.filter((e) => e.to === agentId).at(-1);
+  const brief = run.plan?.briefs.find((b) => b.agent === agentId)?.brief ?? escalation?.reason;
+  const mcpCalls = run.mcpCalls.filter((c) => c.agent === agentId);
   const challenges = agentId === "auditor" ? run.challenges : run.challenges.filter((c) => c.target === agentId);
   const live = agent.status === "working" || agent.status === "revising";
 
@@ -55,12 +55,13 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
         className="relative flex h-full w-[min(640px,92vw)] animate-drawer flex-col border-l border-mist-deep bg-white"
       >
         <header className="flex items-start gap-4 border-b border-mist px-7 pt-6 pb-5">
-          <AgentAvatar agent={agentId} size={44} />
+          <AgentAvatar agent={agentId} size={44} active={live} />
           <div className="min-w-0 flex-1">
-            <h2 id="agent-drawer-title" className="text-xl font-semibold text-ink">
+            <h2 id="agent-drawer-title" className="flex items-center gap-2 text-xl font-medium text-ink">
+              <AgentDot agent={agentId} size={9} />
               {profile.name}
             </h2>
-            <p className="text-sm text-ink-soft">
+            <p className="text-sm font-light text-ink">
               {profile.role} · {SECTION_TITLE[agentId]}
             </p>
             <div className="mt-2 flex items-center gap-2">
@@ -68,7 +69,6 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
               <span className="text-xs text-ink-soft">Skill : {profile.skill}</span>
             </div>
           </div>
-          <BrandIcon name={AGENT_ICON[agentId]} size={36} />
           <button
             ref={closeRef}
             type="button"
@@ -83,14 +83,29 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
         <div ref={bodyRef} className="scroll-thin flex-1 space-y-7 overflow-y-auto px-7 py-6">
           {brief ? (
             <section>
-              <SectionLabel>Brief du coordinateur</SectionLabel>
-              <p className="mt-2 rounded-[10px] bg-beige px-4 py-3 text-sm leading-relaxed text-ink">{brief}</p>
+              <SectionLabel>{escalation && !run.plan?.briefs.some((b) => b.agent === agentId) ? "Motif de l'escalade" : "Brief du coordinateur"}</SectionLabel>
+              <p className="mt-2 rounded-[8px] bg-beige px-4 py-3 text-sm leading-relaxed text-ink">{brief}</p>
             </section>
           ) : null}
           {agentId === "coordinator" && run.plan ? (
             <section>
               <SectionLabel>Lecture du dossier</SectionLabel>
-              <p className="mt-2 rounded-[10px] bg-beige px-4 py-3 text-sm leading-relaxed text-ink">{run.plan.summary}</p>
+              <p className="mt-2 rounded-[8px] bg-beige px-4 py-3 text-sm leading-relaxed text-ink">{run.plan.summary}</p>
+            </section>
+          ) : null}
+
+          {agentId === "messenger" ? (
+            <section>
+              <SectionLabel>Messages publiés</SectionLabel>
+              <ol className="mt-2 space-y-2">
+                {run.notifications.map((n) => (
+                  <li key={n.id} className="rounded-[8px] bg-mist px-4 py-2.5 text-sm text-ink">
+                    <span className="mr-2 text-xs text-ink-soft tabular">{formatClock(n.at)}</span>
+                    {n.text}
+                    <span className="ml-2 text-[10px] font-medium tracking-wide uppercase">{n.delivered ? "Livré" : "Aperçu"}</span>
+                  </li>
+                ))}
+              </ol>
             </section>
           ) : null}
 
@@ -115,7 +130,7 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
               <SectionLabel>{agentId === "auditor" ? "Contestations émises" : "Contestations reçues"}</SectionLabel>
               <ul className="mt-3 space-y-2.5">
                 {challenges.map((c) => (
-                  <li key={c.id} className={`rounded-[10px] px-4 py-3 ${c.resolved ? "bg-mist" : "bg-poppy-lighter"}`}>
+                  <li key={c.id} className={`rounded-[8px] px-4 py-3 ${c.resolved ? "bg-mist" : "bg-poppy-lighter"}`}>
                     <div className="flex items-center gap-2">
                       <SeverityChip severity={c.severity} />
                       {agentId === "auditor" ? (
@@ -139,6 +154,21 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
             </section>
           ) : null}
 
+          {mcpCalls.length ? (
+            <section>
+              <SectionLabel>Registre IA · MCP</SectionLabel>
+              <ol className="mt-2 space-y-1.5">
+                {mcpCalls.map((c) => (
+                  <li key={c.id} className="rounded-[8px] bg-mist px-4 py-2.5 text-[13px] text-ink">
+                    <span className="mono font-medium">{c.tool}</span>
+                    <span className="mono text-ink-soft">({c.args})</span>
+                    <span className="mt-0.5 block">→ {c.result}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+
           {agent.tools.length ? (
             <section>
               <SectionLabel>Outils et skills consultés</SectionLabel>
@@ -154,7 +184,7 @@ export function AgentDrawer({ agentId, run, onClose }: { agentId: AgentId; run: 
           ) : null}
         </div>
         <footer className="border-t border-mist px-7 py-3 text-[11px] text-ink-soft">
-          Généré par IA — à valider par des experts humains.
+          {AI_LABEL}.
         </footer>
       </aside>
     </div>
